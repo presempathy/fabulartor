@@ -1,0 +1,9 @@
+id: tsx-no-dynamic-code
+valid:
+  - |
+      const view = <p>{JSON.parse(serializedState).title}</p>;
+invalid:
+  - |
+      const view = <p>{eval(serializedState)}</p>;
+  - |
+      const load = new Function("return " + serializedState);

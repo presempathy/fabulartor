@@ -1,0 +1,16 @@
+{
+  "name": "fabulartor",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "workspaceFolder": "/workspaces/fabulartor",
+  // The dev server's port: vite.config.ts, server.port.
+  "forwardPorts": [3329],
+  "postCreateCommand": "bash .devcontainer/install-mise.sh && ~/.local/bin/mise trust .mise.toml && ~/.local/bin/mise install",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "tamasfe.even-better-toml",
+        "redhat.vscode-yaml"
+      ]
+    }
+  }
+}

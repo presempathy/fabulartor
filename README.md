@@ -1,3 +1,159 @@
 # fabulartor
 
-Any art, alive: turns arbitrary pictures into six psychedelic worlds to wander, with no goal.
+Any art, alive. A page that takes pictures, any pictures, and makes them into six worlds to
+wander through, with no goal. Vite, React and react-three-fiber. The paintings become rooms,
+films, fluids and solid blocks; a layer of drip paint sits on the glass in front of them; and
+every way of touching the page does its own thing.
+
+Bring your own: drop pictures anywhere on the page, or press **your art**. They are made into
+the art right there in the browser, kept in that browser, and sent nowhere.
+
+## Run it
+
+Tools come from mise (`.mise.toml`, pinned in `mise.lock`); recipes from `just`.
+
+```bash
+mise install
+just install     # bun install --frozen-lockfile
+just dev         # http://127.0.0.1:3329/
+just check       # typecheck, tests and production build
+just security-check  # gitleaks, ast-grep, Trivy and the licence audit
+```
+
+CI runs both on every pull request, so the licence audit (`scripts/license-audit.sh`) runs
+there as well as before a pull request. CONTRIBUTING.md is the licensing kit's shared text: where
+it says the audit stays local until a workflow invokes it, here one does. The kit's own files
+(listed in `docs/brief.md`, "The licensing kit's scripts are copies", `.trivy-license.yaml`
+among them) change only through the kit's update, and a pull request that touches them merges
+only on a PASS from a reviewer of another vendor.
+
+`just build` writes the static site to `dist/`. It is built with relative paths, so it can be
+served from any folder of any static server.
+
+## Where the art comes from
+
+The page settles which art to show before anything else loads (`src/art.ts`), taking the first
+of these that has some:
+
+1. **Pictures this visitor added** in the page: kept in the browser's IndexedDB until they
+   press **forget yours**.
+2. **The set built for the site** with `just art`, in `public/art/`.
+3. **Pictures made up on the spot** (`src/generate.ts`): poured cells, drips, blooms, bands
+   and a few ink drawings, so the page works before anyone has given it art.
+
+The page footer says which it is: `art: yours`, the credit the set was built with, or
+`art: made up`.
+
+### Building the site's art
+
+```bash
+just art ~/pictures/some-artist --credit "Some Artist" --credit-url https://example.com/
+```
+
+Every picture under the folder is a colour piece, except those in a top-level `ink/` folder,
+which are line drawings (the guides, the ink in the fluid, the lines way of seeing). With no
+`ink/` folder, every colour piece also gives a line drawing of itself. The build needs
+ImageMagick 7 (`magick`), is incremental (`--force` rebuilds everything), and writes:
+
+| Output | What it is |
+|---|---|
+| `public/art/full/` | One full picture per piece, at most 1400 pixels on its longest side, with metadata stripped. |
+| `public/art/color-*.webp`, `ink-*.webp` | 256-pixel square tiles packed eight by eight; the page stacks them into array textures. |
+| `public/art/volume.webp` | Up to 64 of the most colourful pieces in order of hue: the slices of a 3D texture. |
+| `public/art/index.json` | The index the page reads: each piece's aspect, five colours and mean colour, and the credit. |
+
+Pieces are named by a hash of their path in the folder, so no file name reaches the site. A
+set holds at most 256 colour and 256 ink pieces (the least a WebGL 2 array texture is promised
+to hold), and a bigger folder is refused rather than cut short. `public/art/` is not
+committed: the art belongs to whoever made it, not to this repository.
+
+### Pictures a visitor adds
+
+`src/ingest.ts` does in the browser what `scripts/art.mjs` does with ImageMagick: the same
+full pictures, tiles, colours, line drawings and volume, made with a canvas and kept in
+IndexedDB. Up to 128 pictures at a time; ones the browser cannot read (HEIC outside Safari,
+for example) are skipped. Then the page reloads with them, because the worlds write the number
+of pieces into their shaders when they load.
+
+## The worlds
+
+| Name | What it is | File |
+|---|---|---|
+| gallery | The hub. Escher's Print Gallery map run on the paintings: each holds the next, wound into one spiral. Now and then one of its pictures is the page itself. Touch a painting to dive into it. | `src/worlds/Gallery.tsx` |
+| curved | A honeycomb of twelve-sided rooms in hyperbolic space, or on the 3-sphere, seen from inside along the space's own straight lines. A painting on every wall. | `src/worlds/Curved.tsx` |
+| fold | Space folded by mirrors and turned inside out through a sphere, over and over: bubbles in bubbles, with no outside and no smallest scale. | `src/worlds/Fold.tsx` |
+| fourth | Bodies with four directions (quaternion Julia sets), each shown as the slice that crosses our space. Turn the slice and they change. | `src/worlds/Fourth.tsx` |
+| dip | A painting floats as a film; forms go down through it and come up wearing it, laid on the way a hydro dip lays. A knife shows their insides: the solid block. | `src/worlds/Dip.tsx` |
+| pour | The painting as wet paint in a fluid simulation. Stir it; it finds its way back, into the next painting. | `src/worlds/Pour.tsx` |
+
+Each file starts with what the world is and what each input does in it.
+
+## What every sense does
+
+| Sense | Effect |
+|---|---|
+| Move the pointer | Steers. Paints on the glass with the colour it is over. |
+| Wheel, pinch, arrow keys | Fly forward and back; shift is faster. In the fractal worlds speed is measured against the room there is, so you can fall into detail without end. |
+| Tap | The colour touched is read back from the picture and taken as an element (fire, earth, water, air, the dark, the pale). Each spreads from the touch in its own way, on the glass and in the world, and sounds its own note. |
+| Rest the pointer | An eye opens there and shows the place another way. |
+| Press and hold on one spot | The eye opens all the way and you fall through it to another world. |
+| Circle the pointer | Twists, rolls or winds whatever can turn. |
+| Shake the pointer or the phone | Kaleidoscope, and a shift. |
+| Letters | Each turns one of eight dials; every world wires the dials to different things. `y` stills them, `z` scrambles them. |
+| Space, Enter | Shift dimension inside this world; go to another world. |
+| Tab | Another way of seeing: painted, lines, heat. Shift+Tab reaches the buttons, and Tab then moves between them. |
+| 1 to 6 | The six worlds. |
+| Escape, or typing `zoom back camera` | Out to the gallery, where a picture of the world you left now hangs. |
+| Microphone (the "listen" button) | Bass swells things, a held note tints the picture and lifts the guides, a sudden sound kicks. Sound is measured on the device and sent nowhere. |
+| Tilt (phones) | Paint runs downhill; the view rolls. |
+| The ink figures | Guides. Touch one: it says something, then opens a way. |
+| Typing `fabulous`, `love`, `pollock`, `godel`, `help` | Things happen. |
+| Dropping pictures on the page, or **your art** | They become the art. |
+| Doing nothing | The ghost hands paint, the site steers itself, and after a minute it moves on. |
+
+The number in the corner is the visitor's own: every input is a symbol, and the symbols are
+folded into one integer the way Gödel numbered formulas (`src/godel.ts`). It seeds what is
+shown, is kept in the browser's storage, and is never sent anywhere.
+
+## Where things are
+
+| File | What it holds |
+|---|---|
+| `src/art.ts`, `src/slots.ts` | Which art is shown, its textures, and the full pictures a world is showing. |
+| `src/ingest.ts` | Pictures made into an art set in the browser, and the visitor's own set in IndexedDB. |
+| `src/generate.ts` | The made-up pictures. |
+| `src/state.ts` | Every per-frame number: the inputs as they stand, the clocks, the events. |
+| `src/inputs.ts` | Turns pointer, keys, wheel, microphone and tilt into those numbers. |
+| `src/Post.tsx` | The glass: paint, touch effects, the eye, the guides, feedback, bloom. |
+| `src/paint.ts` | The drip painting. |
+| `src/guides.ts` | The ink figures and what they say. |
+| `src/fly.ts`, `src/probe.ts` | Flying, and asking a raymarched world how far things are. |
+| `src/Director.tsx` | Which world is on, and the melt between them. |
+| `src/Hud.tsx`, `src/sound.ts`, `src/godel.ts` | The words on the page, the sound, the number. |
+| `scripts/art.mjs` | The art build. |
+| `docs/brief.md` | What was asked for, and the decisions taken. |
+
+## Not done
+
+- The site's art in Telpher's lake (through hesellsheshells), uploads by signed-in people
+  decided by pawthentik, and hosting on Telpher's server: planned in `docs/brief.md` (ask 2),
+  not built.
+- Not yet run on a real phone; the raymarched worlds are the ones to watch there. The
+  microphone, tilt and sound paths are not exercised by an automated check.
+- `just test` covers the frame-rate watch and the folder build (which pictures become which
+  pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
+  for want of it). The worlds themselves are one visual
+  program with no automated check: they are looked at by hand in a browser, outside
+  `just test`, with each of the three art sources (made up, built, a visitor's own). A pull
+  request says which head was looked at and what was seen.
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT License ([LICENSE-MIT](LICENSE-MIT))
+
+at your option. Contributions are accepted under both; see
+[CONTRIBUTING.md](CONTRIBUTING.md). The fabulartor name and logo are not
+licensed; see [TRADEMARKS.md](TRADEMARKS.md).

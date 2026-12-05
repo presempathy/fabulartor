@@ -1,0 +1,102 @@
+# Trivy licence categories for a project that may ship a closed fork.
+# Used by scripts/license-audit.sh:
+#   trivy fs --scanners license --config .trivy-license.yaml \
+#     --severity UNKNOWN,HIGH,CRITICAL --exit-code 1 .
+# Categories map to severities: forbidden CRITICAL, restricted HIGH,
+# reciprocal MEDIUM, notice/permissive/unencumbered LOW, unknown UNKNOWN.
+# Only `forbidden` and `restricted` are set here; the other categories keep
+# Trivy's defaults (MPL/EPL/CDDL reciprocal, MIT/BSD/Apache notice).
+# A licence listed in both wins as forbidden: that list is checked first.
+# A category set here replaces Trivy's whole default list for it, so an
+# exception goes under `ignored` (CONTRIBUTING.md), never a new category: an id
+# listed there is dropped before any category, `restricted` included, applies.
+license:
+  # Terms a shipped or hosted closed build cannot meet: source disclosure of
+  # the combined work, network or service copyleft, a production-use bar, or
+  # a non-commercial restriction.
+  forbidden:
+    - AGPL-1.0
+    - AGPL-1.0-only
+    - AGPL-1.0-or-later
+    - AGPL-3.0
+    - AGPL-3.0-only
+    - AGPL-3.0-or-later
+    - GPL-1.0
+    - GPL-1.0-only
+    - GPL-1.0-or-later
+    - GPL-2.0
+    - GPL-3.0
+    - GPL-2.0-only
+    - GPL-2.0-or-later
+    - GPL-3.0-only
+    - GPL-3.0-or-later
+    - SSPL-1.0
+    - BUSL-1.1
+    - Elastic-2.0
+    - Commons-Clause
+    # Copyleft that reaches network use as well as distribution: EUPL ("Communication" covers
+    # providing access over a network, art. 1 and 5 of 1.2; 1.0 and 1.1 are the same licence's
+    # earlier versions), CPAL-1.0 (s. 15, "Network Use": an External Deployment, which includes
+    # use over a network, is to be treated as a distribution under s. 3.1, with the source made
+    # available under s. 3.2) and CAL-1.0 (s. 4, whose conditions reach a Recipient served "via a
+    # network connection", and s. 4.1, which gives each Recipient access to the source). Trivy
+    # knows none of these ids: each comes back in the unknown category (UNKNOWN), which the audit's
+    # severity line already fails. The kit's own test,
+    # legal-index's templates/oss/common/scripts/test_license_audit.py, runs the same tree without
+    # these lines to show it with whichever Trivy runs that suite (0.72.0 and 0.75.0 when this was
+    # written, 2026-11-04). They are named here so the failure says why,
+    # and so they keep failing if a later Trivy files one under reciprocal (MEDIUM, which that
+    # line lets pass).
+    - EUPL-1.0
+    - EUPL-1.1
+    - EUPL-1.2
+    - CPAL-1.0
+    - CAL-1.0
+    - CC-BY-NC-1.0
+    - CC-BY-NC-2.0
+    - CC-BY-NC-2.5
+    - CC-BY-NC-3.0
+    - CC-BY-NC-4.0
+    - CC-BY-NC-ND-1.0
+    - CC-BY-NC-ND-2.0
+    - CC-BY-NC-ND-2.5
+    - CC-BY-NC-ND-3.0
+    - CC-BY-NC-ND-4.0
+    - CC-BY-NC-SA-1.0
+    - CC-BY-NC-SA-2.0
+    - CC-BY-NC-SA-2.5
+    - CC-BY-NC-SA-3.0
+    - CC-BY-NC-SA-4.0
+  # Usable only under a condition the scanner cannot see: LGPL needs dynamic
+  # linking or relinkable objects (LGPL-3.0 s. 4(d)); share-alike reaches
+  # docs and snippets; ND forbids changes; WTFPL has no warranty disclaimer.
+  # Take an exception deliberately, in the PR that adds the dependency.
+  restricted:
+    - LGPL-2.0
+    - LGPL-2.0-only
+    - LGPL-2.0-or-later
+    - LGPL-2.1
+    - LGPL-3.0
+    - LGPL-2.1-only
+    - LGPL-2.1-or-later
+    - LGPL-3.0-only
+    - LGPL-3.0-or-later
+    - CC-BY-SA-1.0
+    - CC-BY-SA-2.0
+    - CC-BY-SA-2.5
+    - CC-BY-SA-3.0
+    - CC-BY-SA-4.0
+    - CC-BY-ND-1.0
+    - CC-BY-ND-2.0
+    - CC-BY-ND-2.5
+    - CC-BY-ND-3.0
+    - CC-BY-ND-4.0
+    - OSL-1.0
+    - OSL-1.1
+    - OSL-2.0
+    - OSL-2.1
+    - OSL-3.0
+    - QPL-1.0
+    - Sleepycat
+    - BCL
+    - WTFPL

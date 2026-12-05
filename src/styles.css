@@ -1,0 +1,356 @@
+/*
+  SPDX-License-Identifier: MIT OR Apache-2.0
+  Copyright 2026 Andrew Briscoe and the fabulartor contributors
+*/
+
+:root {
+  color-scheme: dark;
+  --ink: #f6f1e6;
+  --night: #07060b;
+  --hot: #ff3d7f;
+  --sun: #ffd23f;
+  --pool: #3ddcff;
+  font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--ink);
+  overscroll-behavior: none;
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* The labels sit on top of the picture and let taps through to it; the sheet and the buttons
+   take them back (pointer-events: auto). */
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  text-shadow:
+    0 1px 2px #000,
+    0 0 16px #000c;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mark {
+  margin: 0;
+  font-family: "Didot", "Bodoni 72", "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(1.5rem, 1rem + 2.2vw, 2.6rem);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-wrap: balance;
+  animation: lean 11s ease-in-out infinite alternate;
+  transform-origin: 0 100%;
+}
+
+.sub {
+  margin: 0.3rem 0 0;
+  font-size: 0.68rem;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.hint {
+  align-self: end;
+  justify-self: center;
+  margin: 0 0 1.2rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-align: center;
+  animation: hint 9s ease-in-out both;
+}
+
+.reading {
+  font-family: "Didot", "Bodoni 72", Georgia, serif;
+  font-style: italic;
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  animation: rise 3.8s ease-out both;
+}
+
+/* What a guide says, hung in the air beside it. */
+.said {
+  position: absolute;
+  margin: 0;
+  max-width: min(22rem, 70vw);
+  transform: translate(-50%, -50%);
+  font-family: "Didot", "Bodoni 72", Georgia, serif;
+  font-style: italic;
+  font-size: clamp(1rem, 0.8rem + 0.9vw, 1.5rem);
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  animation: rise 6.5s ease-out both;
+}
+
+.sheet {
+  position: absolute;
+  inset: auto max(16px, env(safe-area-inset-right)) 4.2rem auto;
+  width: min(30rem, calc(100vw - 32px));
+  max-height: min(70vh, 34rem);
+  overflow: auto;
+  padding: 1rem 1.1rem;
+  border: 1px solid #f6f1e655;
+  border-radius: 14px;
+  background: #07060be0;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+  text-shadow: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.sheet h2 {
+  margin: 0 0 0.6rem;
+  font-family: "Didot", "Bodoni 72", Georgia, serif;
+  font-style: italic;
+  font-size: 1.15rem;
+  font-weight: 400;
+}
+
+.sheet dl {
+  margin: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.sheet dl div {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: 0.7rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.sheet dt {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 0.66rem;
+  padding-top: 0.12rem;
+  color: var(--sun);
+}
+
+.sheet dd {
+  margin: 0;
+}
+
+.sheet button {
+  margin-top: 0.8rem;
+  appearance: none;
+  border: 1px solid #f6f1e6aa;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 0.45rem 0.85rem;
+  cursor: pointer;
+}
+
+.sheet button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+footer {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.6rem 1.2rem;
+  flex-wrap: wrap;
+}
+
+.godel {
+  margin: 0;
+  max-width: 100%;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.godel span {
+  font-family: "Didot", "Bodoni 72", Georgia, serif;
+  font-style: italic;
+  font-size: 1.05rem;
+}
+
+.godel small {
+  font-size: 0.66rem;
+  opacity: 0.8;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  pointer-events: auto;
+}
+
+nav button,
+nav a,
+nav span {
+  appearance: none;
+  border: 1px solid #f6f1e6aa;
+  border-radius: 999px;
+  background: #07060b99;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  text-shadow: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 0.5rem 0.85rem;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+nav button:hover,
+nav a:hover,
+nav button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #000;
+}
+
+nav button:focus-visible,
+nav a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.veil {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.9rem;
+  padding: 2rem;
+  text-align: center;
+  background: radial-gradient(120% 90% at 50% 40%, #1b1030 0%, var(--night) 70%);
+  font-size: 0.8rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.veil p {
+  margin: 0;
+}
+
+.veil .mark {
+  font-size: clamp(2.4rem, 1.4rem + 6vw, 5.5rem);
+  letter-spacing: -0.03em;
+  text-transform: none;
+  background: linear-gradient(100deg, var(--hot), var(--sun) 45%, var(--pool));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bar {
+  width: min(16rem, 60vw);
+  height: 3px;
+  background: #ffffff22;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--hot), var(--sun), var(--pool));
+  transition: width 0.3s;
+}
+
+@keyframes lean {
+  from {
+    transform: skewX(-9deg) rotate(-1.5deg);
+  }
+  to {
+    transform: skewX(7deg) rotate(1.2deg);
+  }
+}
+
+@keyframes rise {
+  0% {
+    opacity: 0;
+    translate: 0 0.6rem;
+  }
+  10%,
+  80% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -0.4rem;
+  }
+}
+
+@keyframes hint {
+  0%,
+  100% {
+    opacity: 0;
+    letter-spacing: 0.4em;
+  }
+  12%,
+  82% {
+    opacity: 0.9;
+    letter-spacing: 0.12em;
+  }
+}
+
+@media (max-width: 640px) {
+  .godel small {
+    display: block;
+  }
+  .hint {
+    margin-bottom: 0.8rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .sheet dl div {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark,
+  .hint,
+  .said,
+  .reading {
+    animation: none;
+  }
+}

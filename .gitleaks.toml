@@ -1,0 +1,8 @@
+title = "fabulartor gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Generated Vite build output and built art"
+paths = ['''^dist/''', '''^public/art/''']

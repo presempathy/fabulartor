@@ -1,0 +1,13 @@
+id: tsx-no-dynamic-code
+language: Tsx
+severity: error
+message: Do not execute dynamically constructed JavaScript.
+note: Art indexes, pictures, browser storage and network input are untrusted input.
+rule:
+  any:
+    - all:
+        - kind: call_expression
+        - regex: '^eval\s*\('
+    - all:
+        - kind: new_expression
+        - regex: '^new\s+Function\s*\('

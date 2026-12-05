@@ -1,0 +1,105 @@
+{
+  "schema": "codex-concierge.repo-profile.v1",
+  "generated_by": "telpher-standard scaffold pass",
+  "repo": {
+    "name": "fabulartor",
+    "purpose": "Any art, alive: a Vite + React-three-fiber page that makes arbitrary pictures into six worlds to wander, from a built folder or from pictures a visitor drops in."
+  },
+  "stack": [
+    "TypeScript",
+    "Vite",
+    "React",
+    "react-three-fiber",
+    "three.js",
+    "bun",
+    "just",
+    "mise",
+    "jj"
+  ],
+  "package_manager": "bun",
+  "commands": {
+    "install": [
+      "mise install",
+      "just install"
+    ],
+    "test": [
+      "just test"
+    ],
+    "check": [
+      "just check"
+    ],
+    "ci": [
+      "just check",
+      "just security-check"
+    ],
+    "build": [
+      "just build"
+    ],
+    "dev": [
+      "just dev"
+    ],
+    "release": [],
+    "deploy": []
+  },
+  "ports": [
+    3329,
+    3330
+  ],
+  "generated_dirs": [
+    "dist",
+    "node_modules",
+    "public/art"
+  ],
+  "risky_paths": [
+    ".env",
+    ".env.*",
+    "*.key",
+    "*.pem"
+  ],
+  "owners": [
+    "org:telpher"
+  ],
+  "test_ladder": [
+    {
+      "scope": "typecheck",
+      "commands": [
+        "just typecheck"
+      ]
+    },
+    {
+      "scope": "unit",
+      "commands": [
+        "just test"
+      ]
+    },
+    {
+      "scope": "production-build",
+      "commands": [
+        "just build"
+      ]
+    },
+    {
+      "scope": "security",
+      "commands": [
+        "just security-check"
+      ]
+    },
+    {
+      "scope": "aggregate",
+      "commands": [
+        "just check",
+        "just security-check"
+      ]
+    }
+  ],
+  "codegraph": {
+    "initialized": false
+  },
+  "notes": {
+    "tool_versions": ".mise.toml, pinned to the Gitea mirror in mise.lock",
+    "ci": ".gitea/workflows/ci.yml runs two jobs on pushes and pull requests: the security gate (pinned Gitleaks, tested ast-grep, Trivy, the licence audit) and typecheck, `bun test` and the production build",
+    "license": "MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE)",
+    "art": "Art is never committed: public/art/ is built by `just art DIR` and ignored; a visitor's own pictures stay in their browser",
+    "vcs": "Colocated Jujutsu repository; Gitea telpher/fabulartor is canonical and GitHub presempathy/fabulartor is a downstream compatibility mirror"
+  }
+}

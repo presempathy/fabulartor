@@ -1,0 +1,9 @@
+id: typescript-no-dynamic-code
+valid:
+  - |
+      const state = JSON.parse(serializedState);
+invalid:
+  - |
+      eval(serializedState);
+  - |
+      const load = new Function("return " + serializedState);

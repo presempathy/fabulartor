@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright 2026 Andrew Briscoe and the fabulartor contributors
+
+// Pictures turned into an art set in the browser: the same index and files scripts/art.mjs
+// builds with ImageMagick, made here with a canvas. Used for pictures a visitor adds, which
+// never leave the device (they are kept in this browser's IndexedDB until forgotten), and for
+// the pictures generate.ts makes when the site has no art of its own.
+
+export type Piece = { id: string; a: number; p: string[]; m: string };
+export type Ink = { id: string; a: number };
+export type ArtIndex = {
+  tile: number;
+  grid: number;
+  color: Piece[];
+  ink: Ink[];
+  atlasColor: string[];
+  atlasInk: string[];
+  volume: { file: string; size: number; depth: number; order: number[] };
+  credit?: { text: string; url?: string };
+};
+/** Where the art on show came from: added by this visitor, built for the site, or made up here. */
+export type ArtFrom = "yours" | "built" | "generated";
+export type ArtSet = { index: ArtIndex; from: ArtFrom; url: (file: string) => string };
+export type Made = { index: ArtIndex; files: Map<string, Blob> };
+export type Picture = Blob | HTMLCanvasElement;
+
+const TILE = 256;
+const GRID = 8;
+const VOL = { size: 128, depth: 64 };
+const FULL = 1400;
+const FULL_INK = 1200;
+/** Most pieces a visitor can add at once: the tiles alone take a quarter of a megabyte each. */
+export const MAX_YOURS = 128;
+/** The largest picture file read, and the most pixels decoded: past these a picture is skipped. */
+const MAX_BYTES = 64 * 1024 * 1024;
+const MAX_PIXELS = 100_000_000;
+
+function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("no 2D canvas");
+  return [c, ctx];
+}
+
+type Drawable = ImageBitmap | HTMLCanvasElement;
+
+/** The picture no larger than `max` on its longest side (never enlarged). */
+function fit(src: Drawable, max: number): HTMLCanvasElement {
+  const k = Math.min(1, max / Math.max(src.width, src.height));
+  const [c, ctx] = canvas(src.width * k, src.height * k);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+
+/** The middle square of the picture, `size` on a side. */
+function cover(src: Drawable, size: number): HTMLCanvasElement {
+  const side = Math.min(src.width, src.height);
+  const [c, ctx] = canvas(size, size);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, (src.width - side) / 2, (src.height - side) / 2, side, side, 0, 0, size, size);
+  return c;
+}
+
+function encode(c: HTMLCanvasElement, quality: number): Promise<Blob> {
+  return new Promise((done, fail) => c.toBlob((blob) => (blob ? done(blob) : fail(new Error("the picture could not be encoded"))), "image/webp", quality));
+}
+
+const hex = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+
+/** Hue (0..1), saturation and lightness of a #rrggbb colour. */
+export function hsl(color: string): [number, number, number] {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+
+/** Five colours the tile is made of, the most saturated first, and its mean colour. */
+function colours(tile: HTMLCanvasElement): { p: string[]; m: string } {
+  const [, ctx] = canvas(48, 48);
+  ctx.drawImage(tile, 0, 0, 48, 48);
+  const px = ctx.getImageData(0, 0, 48, 48).data;
+  const n = px.length / 4;
+  const mean = [0, 0, 0];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) mean[k] += px[i * 4 + k] / n;
+  // Six clusters by k-means, seeded from pixels spread evenly through the tile.
+  const centres = Array.from({ length: 6 }, (_, j) => {
+    const i = Math.floor(((j + 0.5) / 6) * n) * 4;
+    return [px[i], px[i + 1], px[i + 2]];
+  });
+  const owner = new Uint8Array(n);
+  for (let round = 0; round < 8; round++) {
+    const sum = centres.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < n; i++) {
+      let best = 0;
+      let gap = Infinity;
+      for (let j = 0; j < centres.length; j++) {
+        const d = (px[i * 4] - centres[j][0]) ** 2 + (px[i * 4 + 1] - centres[j][1]) ** 2 + (px[i * 4 + 2] - centres[j][2]) ** 2;
+        if (d < gap) [gap, best] = [d, j];
+      }
+      owner[i] = best;
+      for (let k = 0; k < 3; k++) sum[best][k] += px[i * 4 + k];
+      sum[best][3]++;
+    }
+    sum.forEach((s, j) => {
+      if (s[3]) centres[j] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]];
+    });
+  }
+  const used = [...new Set(owner)].map((j) => hex(centres[j][0], centres[j][1], centres[j][2]));
+  const p = [...new Set(used)]
+    .map((h) => {
+      const [, s, l] = hsl(h);
+      return { h, score: s * (1 - Math.abs(2 * l - 1)) };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((c) => c.h);
+  return { p, m: hex(mean[0], mean[1], mean[2]) };
+}
+
+/** Blur a grey image in place: three box passes each way, close to a Gaussian of `sigma`. */
+function blur(v: Float32Array, w: number, h: number, sigma: number): void {
+  const r = Math.max(1, Math.round(Math.sqrt((12 * sigma * sigma) / 3 + 1) / 2));
+  const tmp = new Float32Array(v.length);
+  const pass = (src: Float32Array, dst: Float32Array, len: number, lines: number, step: number, stride: number) => {
+    for (let line = 0; line < lines; line++) {
+      const o = line * stride;
+      let acc = 0;
+      for (let i = -r; i <= r; i++) acc += src[o + Math.min(len - 1, Math.max(0, i)) * step];
+      for (let i = 0; i < len; i++) {
+        dst[o + i * step] = acc / (2 * r + 1);
+        acc += src[o + Math.min(len - 1, i + r + 1) * step] - src[o + Math.max(0, i - r) * step];
+      }
+    }
+  };
+  for (let k = 0; k < 3; k++) {
+    pass(v, tmp, w, h, 1, w);
+    pass(tmp, v, h, w, w, 1);
+  }
+}
+
+/** A picture as its lines alone: divide out uneven light, push the paper to white, invert. */
+function lines(src: Drawable): HTMLCanvasElement {
+  const c = fit(src, FULL_INK);
+  const ctx = c.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  const grey = new Float32Array(c.width * c.height);
+  for (let i = 0; i < grey.length; i++) grey[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
+  // The light on the paper: a quarter-size copy, blurred, read back at full size.
+  const qw = Math.max(1, Math.round(c.width / 4));
+  const qh = Math.max(1, Math.round(c.height / 4));
+  const small = new Float32Array(qw * qh);
+  for (let y = 0; y < qh; y++) {
+    for (let x = 0; x < qw; x++) small[y * qw + x] = grey[Math.min(c.height - 1, y * 4) * c.width + Math.min(c.width - 1, x * 4)];
+  }
+  blur(small, qw, qh, 14);
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      const i = y * c.width + x;
+      const light = small[Math.min(qh - 1, y >> 2) * qw + Math.min(qw - 1, x >> 2)];
+      const flat = Math.min(1, grey[i] / Math.max(light, 1e-3));
+      const level = Math.min(1, Math.max(0, (flat - 0.58) / (0.93 - 0.58)));
+      const v = Math.round((1 - level) * 255);
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+      d[i * 4 + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/**
+ * Pack tiles into atlases of up to GRID x GRID on black: always GRID tiles wide, as many rows as
+ * the tiles fill, the same shape the build's `grid` makes (scripts/art.mjs).
+ */
+async function atlases(tiles: HTMLCanvasElement[], name: string, size: number, files: Map<string, Blob>): Promise<string[]> {
+  const names: string[] = [];
+  for (let i = 0; i * GRID * GRID < tiles.length; i++) {
+    const part = tiles.slice(i * GRID * GRID, (i + 1) * GRID * GRID);
+    const [c, ctx] = canvas(GRID * size, Math.ceil(part.length / GRID) * size);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, c.width, c.height);
+    part.forEach((tile, k) => ctx.drawImage(tile, (k % GRID) * size, Math.floor(k / GRID) * size, size, size));
+    const file = `${name}-${i}.webp`;
+    files.set(file, await encode(c, 0.84));
+    names.push(file);
+  }
+  return names;
+}
+
+/** The picture decoded, or null when it is too large to read or this browser cannot read it. */
+async function bitmap(src: Picture): Promise<ImageBitmap | null> {
+  if (src instanceof Blob && src.size > MAX_BYTES) return null;
+  const bmp = await (src instanceof Blob ? createImageBitmap(src, { imageOrientation: "from-image" }) : createImageBitmap(src)).catch(() => null);
+  if (bmp && bmp.width * bmp.height > MAX_PIXELS) {
+    bmp.close();
+    return null;
+  }
+  return bmp;
+}
+
+/** A breath between pictures, so the page keeps drawing while the set is made. */
+const breathe = () => new Promise((done) => window.setTimeout(done, 0));
+
+/**
+ * Make an art set from pictures. `ink` are line drawings; when there are none, every colour
+ * piece also gives a line drawing of itself. Pictures this browser cannot read, and any larger
+ * than MAX_BYTES or MAX_PIXELS, are skipped and counted. `onStep(done, total)` reports progress.
+ */
+export async function make(color: Picture[], ink: Picture[], onStep: (done: number, total: number) => void = () => {}): Promise<Made & { skipped: number }> {
+  if (!color.length) throw new Error("no pictures");
+  if (color.length > MAX_YOURS || ink.length > MAX_YOURS) throw new Error(`at most ${MAX_YOURS} pictures at once`);
+  const files = new Map<string, Blob>();
+  const ownInk = ink.length > 0;
+  const total = color.length + ink.length + 2;
+  let done = 0;
+  let skipped = 0;
+  const pieces: Piece[] = [];
+  const colorTiles: HTMLCanvasElement[] = [];
+  const inks: Ink[] = [];
+  const inkTiles: HTMLCanvasElement[] = [];
+
+  const addInk = async (src: Drawable) => {
+    const full = lines(src);
+    const id = `k${inks.length}`;
+    files.set(`full/${id}-ink.webp`, await encode(full, 0.78));
+    inks.push({ id, a: +(full.width / full.height).toFixed(4) });
+    inkTiles.push(cover(full, TILE));
+  };
+
+  for (const src of color) {
+    onStep(done++, total);
+    const bmp = await bitmap(src);
+    if (!bmp) {
+      skipped++;
+      continue;
+    }
+    // A picture that decodes but cannot be made into art stops the batch with its error (the
+    // browser cannot write WebP, say); the decoded picture is let go either way.
+    try {
+      const full = fit(bmp, FULL);
+      const tile = cover(bmp, TILE);
+      const id = `c${pieces.length}`;
+      files.set(`full/${id}.webp`, await encode(full, 0.8));
+      pieces.push({ id, a: +(full.width / full.height).toFixed(4), ...colours(tile) });
+      colorTiles.push(tile);
+      if (!ownInk) await addInk(bmp);
+    } finally {
+      bmp.close();
+    }
+    await breathe();
+  }
+  for (const src of ink) {
+    onStep(done++, total);
+    const bmp = await bitmap(src);
+    if (!bmp) {
+      skipped++;
+      continue;
+    }
+    // As with colour: a drawing that decodes but cannot be made stops the batch with its error.
+    try {
+      await addInk(bmp);
+    } finally {
+      bmp.close();
+    }
+    await breathe();
+  }
+  if (!pieces.length) throw new Error("none of those pictures could be read here");
+
+  onStep(done++, total);
+  const atlasColor = await atlases(colorTiles, "color", TILE, files);
+  const atlasInk = await atlases(inkTiles, "ink", TILE, files);
+
+  // The 3D texture walks round the colour wheel: its slices are the most colourful pieces in
+  // order of hue, so neighbouring slices blend into each other.
+  onStep(done++, total);
+  const byHue = pieces
+    .map((piece, index) => ({ index, hsl: hsl(piece.p[0] ?? piece.m) }))
+    .sort((a, b) => b.hsl[1] - a.hsl[1])
+    .slice(0, VOL.depth)
+    .sort((a, b) => a.hsl[0] - b.hsl[0]);
+  const vol = await atlases(
+    byHue.map((c) => colorTiles[c.index]),
+    "volume",
+    VOL.size,
+    files,
+  );
+  files.set("volume.webp", files.get(vol[0]) as Blob);
+  files.delete(vol[0]);
+  onStep(total, total);
+
+  const index: ArtIndex = {
+    tile: TILE,
+    grid: GRID,
+    color: pieces,
+    ink: inks,
+    atlasColor,
+    atlasInk,
+    volume: { file: "volume.webp", size: VOL.size, depth: byHue.length, order: byHue.map((c) => c.index) },
+  };
+  return { index, files, skipped };
+}
+
+/** An art set served from memory: each file gets an object URL the first time it is wanted. */
+export function fromMemory(made: Made, from: ArtFrom): ArtSet {
+  const urls = new Map<string, string>();
+  return {
+    index: made.index,
+    from,
+    url(file) {
+      let url = urls.get(file);
+      if (!url) {
+        const blob = made.files.get(file);
+        if (!blob) throw new Error(`no ${file} in this art`);
+        url = URL.createObjectURL(blob);
+        urls.set(file, url);
+      }
+      return url;
+    },
+  };
+}
+
+// --- the visitor's own art, kept in this browser ------------------------------------------------
+
+const DB = "fabulartor";
+const STORE = "art";
+const KEY = "yours";
+
+function open(): Promise<IDBDatabase> {
+  return new Promise((done, fail) => {
+    const request = indexedDB.open(DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    request.onsuccess = () => done(request.result);
+    request.onerror = () => fail(request.error);
+    request.onblocked = () => fail(new Error("another tab of this page holds your art open: close it and try again"));
+  });
+}
+
+/**
+ * One request in its own transaction. It settles when the transaction does, so a write is
+ * reported only once it is committed, and a transaction aborted for any reason (the disk full,
+ * the store cleared under it) rejects rather than leaving the caller waiting.
+ */
+function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return open().then(
+    (db) =>
+      new Promise<T>((done, fail) => {
+        const transaction = db.transaction(STORE, mode);
+        const request = act(transaction.objectStore(STORE));
+        transaction.oncomplete = () => done(request.result);
+        transaction.onabort = () => fail(transaction.error ?? request.error ?? new Error("your art could not be kept or read"));
+      }).finally(() => db.close()),
+  );
+}
+
+/** Keep a visitor's art in this browser; the next load shows it. */
+export function keepYours(made: Made): Promise<unknown> {
+  return run("readwrite", (store) => store.put({ index: made.index, files: [...made.files] }, KEY));
+}
+
+/** The visitor's art, if they added some and it is still a set this page made. */
+export async function yours(): Promise<ArtSet | null> {
+  if (typeof indexedDB === "undefined") return null;
+  const kept: unknown = await run("readonly", (store) => store.get(KEY));
+  if (!kept || typeof kept !== "object") return null;
+  const { index, files } = kept as { index?: unknown; files?: unknown };
+  const pairs = Array.isArray(files) ? files : [];
+  const whole = pairs.every((pair) => Array.isArray(pair) && typeof pair[0] === "string" && pair[1] instanceof Blob);
+  if (!index || typeof index !== "object" || !pairs.length || !whole) return null;
+  return fromMemory({ index: index as ArtIndex, files: new Map(pairs as [string, Blob][]) }, "yours");
+}
+
+/** Forget the visitor's art; the next load shows the site's own again. */
+export function forgetYours(): Promise<unknown> {
+  return run("readwrite", (store) => store.delete(KEY));
+}

@@ -1,0 +1,9 @@
+pre-commit:
+  commands:
+    check:
+      run: mise exec -- just check
+
+pre-push:
+  commands:
+    security:
+      run: mise exec -- just security-check

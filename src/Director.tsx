@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright 2026 Andrew Briscoe and the fabulartor contributors
+
+// Decides which world is showing and melts one into the next. A world stays for about a
+// minute, or until the visitor asks for another (space, a number key, the button, a shake).
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
+import { godel } from "./godel";
+import { paint } from "./paint";
+import { askShift, emit, on, S, WORLD_NAMES } from "./state";
+import { useUi } from "./store";
+import { Curved } from "./worlds/Curved";
+import { Dip } from "./worlds/Dip";
+import { Fold } from "./worlds/Fold";
+import { Fourth } from "./worlds/Fourth";
+import { Gallery } from "./worlds/Gallery";
+import { Pour } from "./worlds/Pour";
+
+// In the order of WORLD_NAMES.
+const WORLDS = [Gallery, Curved, Fold, Fourth, Dip, Pour];
+const N = WORLDS.length;
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+export function Director() {
+  const world = useUi((s) => s.world);
+  const run = useRef({ phase: "in" as "idle" | "out" | "in", t: 0, target: world, since: 0, stay: 70, changes: 0, pending: -1 });
+
+  useEffect(() => {
+    S.melt = 1;
+    const go = (target: number) => {
+      const r = run.current;
+      if (r.phase !== "idle") {
+        // Asked for mid-melt: go there as soon as this one has finished.
+        r.pending = target;
+        return;
+      }
+      if (target === S.world) return;
+      r.phase = "out";
+      r.t = 0;
+      r.target = target;
+    };
+    const offNext = on("next", (to) => go(to ?? (S.world + 1) % N));
+    const offKey = on("key", (key) => {
+      const n = Number(key);
+      if (Number.isInteger(n) && n >= 1 && n <= N) go(n - 1);
+    });
+    const offWord = on("word", (word) => {
+      if (word === "zoom back camera") {
+        // Out of whatever this is, to the gallery, where a picture of it now hangs.
+        emit("next", 0);
+      } else if (word === "fabulous") {
+        for (const letter of "FAB") paint.glyph(letter);
+        S.el.fill(1);
+      } else if (word === "love") {
+        paint.glyph("♥");
+        S.el[0] = S.el[5] = 1;
+      } else if (word === "pollock") {
+        S.idle = 30; // the ghost hands take over at once
+        for (let i = 0; i < 9; i++) paint.splat(Math.random() * 1.8 - 0.9, Math.random() * 1.6 - 0.8, 0.6 + Math.random());
+      } else if (word === "godel") {
+        S.el[4] = 1;
+        askShift("word");
+      }
+    });
+    // Keys and taps leave their mark on the glass as well as on the world.
+    const offGlyph = on("key", (key) => {
+      if (key.length === 1 && key !== " " && !(key >= "0" && key <= "9")) paint.glyph(key);
+    });
+    const offSplat = on("tap", (x, y) => paint.splat(x, y, 0.9));
+    return () => {
+      offNext();
+      offKey();
+      offWord();
+      offGlyph();
+      offSplat();
+    };
+  }, []);
+
+  useFrame(() => {
+    const r = run.current;
+    const dt = S.dt;
+    if (r.phase === "out") {
+      r.t += dt / 1.1;
+      S.melt = ease(Math.min(1, r.t));
+      if (r.t >= 1) {
+        S.world = r.target;
+        useUi.getState().set({ world: r.target });
+        paint.wash(0.75);
+        r.phase = "in";
+        r.t = 0;
+        r.since = 0;
+        r.changes++;
+        r.stay = 50 + godel.pick(100 + r.changes) * 40;
+      }
+    } else if (r.phase === "in") {
+      r.t += dt / 1.7;
+      S.melt = 1 - ease(Math.min(1, r.t));
+      if (r.t >= 1) {
+        r.phase = "idle";
+        S.melt = 0;
+        if (r.pending >= 0 && r.pending !== S.world) {
+          r.phase = "out";
+          r.t = 0;
+          r.target = r.pending;
+        }
+        r.pending = -1;
+      }
+    } else {
+      r.since += dt;
+      if (r.since > r.stay) {
+        // Left to itself the site wanders: the visitor's number says where to.
+        const hop = 1 + Math.floor(godel.pick(200 + r.changes) * (N - 1));
+        r.phase = "out";
+        r.t = 0;
+        r.target = (S.world + hop) % N;
+      }
+    }
+  });
+
+  const World = WORLDS[world];
+  return <World key={WORLD_NAMES[world]} />;
+}

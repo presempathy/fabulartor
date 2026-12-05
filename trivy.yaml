@@ -1,0 +1,18 @@
+exit-code: 1
+quiet: true
+severity:
+  - HIGH
+  - CRITICAL
+
+scan:
+  scanners:
+    - vuln
+    - misconfig
+    - secret
+  skip-dirs:
+    - .cache
+    - .git
+    - .jj
+    - dist
+    - public/art
+    - node_modules

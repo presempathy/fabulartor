@@ -1,0 +1,32 @@
+[meta]
+schema_version = 2
+project = "fabulartor"
+
+[project]
+slug = "fabulartor"
+name = "fabulartor"
+owner = "telpher"
+visibility = "public"
+license = "MIT OR Apache-2.0"
+
+[vcs]
+primary_remote_name = "origin"
+primary_remote = "ssh://git@git.telpher.stream:2222/telpher/fabulartor.git"
+# github-presempathy-awb is an SSH host alias in the maintainer's ~/.ssh/config, for the key that
+# may push to the mirror; the public address is https://github.com/presempathy/fabulartor.
+github_mirror = "git@github-presempathy-awb:presempathy/fabulartor.git"
+
+[tooling]
+ast_grep = "0.44.1"
+gitleaks = "8.30.1"
+
+[commands]
+ast_grep = ["just ast-grep-check"]
+gitleaks = ["just gitleaks-check"]
+security = ["just security-check"]
+
+[security]
+reporting = "SECURITY.md"
+semantic_policy = "sgconfig.yml"
+secret_scan = "just gitleaks-check"
+secret_scanning = true

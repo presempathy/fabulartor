@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# written by `just art DIR` from a folder of pictures (see README)
+public/art/

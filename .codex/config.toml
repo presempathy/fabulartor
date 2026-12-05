@@ -1,0 +1,20 @@
+# Repo-local Codex hints. Global credentials and MCP server definitions stay in
+# ~/.codex/config.toml.
+
+[project]
+name = "fabulartor"
+
+[tools]
+package_manager = "bun"
+task_runner = "just"
+# Jujutsu, colocated with git: jj drives the history and `jj git push` publishes it. A person's
+# DCO sign-off is still a `Signed-off-by:` trailer (`git commit -s`, or the same line in
+# `jj describe`); an agent writes none (CONTRIBUTING.md, the sign-off ledger).
+vcs = "jj"
+hooks = "lefthook"
+
+[remotes]
+origin = "ssh://git@git.telpher.stream:2222/telpher/fabulartor.git"
+# github-presempathy-awb is an SSH host alias in the maintainer's ~/.ssh/config, for the key that
+# may push to the mirror; the public address is https://github.com/presempathy/fabulartor.
+github = "git@github-presempathy-awb:presempathy/fabulartor.git"
