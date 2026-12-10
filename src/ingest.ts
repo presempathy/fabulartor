@@ -19,8 +19,11 @@ export type ArtIndex = {
   volume: { file: string; size: number; depth: number; order: number[] };
   credit?: { text: string; url?: string };
 };
-/** Where the art on show came from: added by this visitor, built for the site, or made up here. */
-export type ArtFrom = "yours" | "built" | "generated";
+/**
+ * Where the art on show came from: added by this visitor, built for the site, or made up here; or
+ * missing, when the site's own did not come and the site makes none up (VITE_SITE_MADE_UP=off).
+ */
+export type ArtFrom = "yours" | "built" | "generated" | "missing";
 export type ArtSet = { index: ArtIndex; from: ArtFrom; url: (file: string) => string };
 export type Made = { index: ArtIndex; files: Map<string, Blob> };
 export type Picture = Blob | HTMLCanvasElement;

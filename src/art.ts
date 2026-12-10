@@ -10,7 +10,8 @@
 // The art itself comes from the first of these that has some:
 //   1. pictures this visitor added, kept in this browser (ingest.ts);
 //   2. the set built for the site into public/art/ (scripts/art.mjs);
-//   3. pictures made up here (generate.ts).
+//   3. pictures made up here (generate.ts), unless the site makes none up (VITE_SITE_MADE_UP=off):
+//      then there is no art, and the page says it did not load.
 // It is settled before any world is loaded (the await below), because the worlds write the
 // number of pieces into their shaders.
 import {
@@ -38,7 +39,7 @@ export type { Ink, Piece } from "./ingest";
 /** The set built for the site, if there is one in public/art/. */
 async function built(): Promise<ArtSet | null> {
   const base = `${import.meta.env.BASE_URL}art/`;
-  // A server that never answers costs the visit ten seconds, then the page makes its own art.
+  // A server that never answers costs the visit ten seconds, then the page goes on without it.
   const response = await fetch(`${base}index.json`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
   // A dev server answers a missing file with the page itself: only JSON is an index.
   if (!response?.ok || !response.headers.get("content-type")?.includes("json")) return null;
@@ -55,11 +56,39 @@ async function kept(): Promise<ArtSet | null> {
   return set && usable(set.index) ? set : null;
 }
 
+/** What the page does not have: the reason it gives when no art came and none is made up. */
+const MISSING = "this site's art is missing";
+
+/**
+ * No art: one blank piece of each kind, so the worlds, which read the index as they load, still
+ * load. Its files are never there: the first the page asks for fails with MISSING, which App
+ * shows on its veil.
+ */
+function missing(): ArtSet {
+  const index: ArtIndex = {
+    tile: 256,
+    grid: 8,
+    color: [{ id: "missing", a: 1, p: ["#000000"], m: "#000000" }],
+    ink: [{ id: "missing", a: 1 }],
+    atlasColor: ["color-0.webp"],
+    atlasInk: ["ink-0.webp"],
+    volume: { file: "volume.webp", size: 128, depth: 1, order: [0] },
+  };
+  return {
+    index,
+    from: "missing",
+    url: () => {
+      throw new Error(MISSING);
+    },
+  };
+}
+
 // A site that does not take visitors' pictures shows its own, whatever a browser kept before.
-const SET: ArtSet = (SITE.yourArt ? await kept() : null) ?? (await built()) ?? (await generated());
+// One that makes none up says its own did not come rather than show pictures that are not its.
+const SET: ArtSet = (SITE.yourArt ? await kept() : null) ?? (await built()) ?? (SITE.madeUp ? await generated() : missing());
 
 export const ART = SET.index;
-/** Where the art on show came from: "yours", "built" or "generated". */
+/** Where the art on show came from: "yours", "built", "generated" or "missing". */
 export const ART_FROM = SET.from;
 
 export const N_COLOR = ART.color.length;

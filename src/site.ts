@@ -3,10 +3,11 @@
 
 // What makes one site built from this engine its own: its name and the words about it, the
 // name it keeps a visitor's things under in their browser, the word that writes its name on the
-// glass, and whether a visitor may bring their own pictures. Each is set when the site is built,
-// from a VITE_SITE_* variable (the environment, or a .env file Vite reads); one left unset or
-// blank is fabulartor's own. vite.config.ts checks them before a build, so a setting the page
-// cannot use stops the build rather than the page.
+// glass, whether a visitor may bring their own pictures, and whether the page makes some up when
+// the site's own do not come. Each is set when the site is built, from a VITE_SITE_* variable (the
+// environment, or a .env file Vite reads); one left unset or blank is fabulartor's own.
+// vite.config.ts checks them before a build, so a setting the page cannot use stops the build
+// rather than the page.
 
 export type Site = {
   name: string;
@@ -19,6 +20,12 @@ export type Site = {
   letters: string;
   /** Whether a visitor may drop or pick pictures to use as the art, kept in their browser. */
   yourArt: boolean;
+  /**
+   * Whether the page makes up pictures when it has none other: no visitor's own (where `yourArt`
+   * takes them) and no usable index of the site's (its request failed or got no answer within ten
+   * seconds, or it is unreadable). Off, it says the art did not load.
+   */
+  madeUp: boolean;
 };
 
 /**
@@ -40,7 +47,9 @@ export function site(env: Readonly<Record<string, unknown>>): Site {
     return value;
   };
   const upTo = (n: number) => (value: string) => length(value) <= n;
-  const yourArt = read("YOUR_ART", "on", (value) => value === "on" || value === "off", '"on" or "off"');
+  const onOff = (value: string) => value === "on" || value === "off";
+  const yourArt = read("YOUR_ART", "on", onOff, '"on" or "off"');
+  const madeUp = read("MADE_UP", "on", onOff, '"on" or "off"');
   return {
     name: read("NAME", "fabulartor", upTo(60), "a name of at most 60 characters"),
     tagline: read("TAGLINE", "any art, alive", upTo(80), "a tagline of at most 80 characters"),
@@ -60,6 +69,7 @@ export function site(env: Readonly<Record<string, unknown>>): Site {
     ),
     letters: read("LETTERS", "FAB", upTo(12), "at most 12 characters"),
     yourArt: yourArt === "on",
+    madeUp: madeUp === "on",
   };
 }
 

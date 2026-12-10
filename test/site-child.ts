@@ -4,8 +4,11 @@
 // Run by site-uses.test.ts in a Bun process of its own, with a site's settings in the
 // environment (Bun's import.meta.env is the environment, as a build's is the settings it was
 // given). Loads the modules that use the settings the way the page does, with the browser's
-// storage and events stood in for, types the letters given as its argument, and prints what was
-// touched as one line of JSON.
+// storage and events stood in for, types the letters given as its first argument, and prints what
+// was touched as one line of JSON. Its second argument says how the site's server answers for its
+// art: `index` (the default) with a set of the site's own for every file, `404` with that for
+// every file, and `files404` with the set's index but 404 for each file the index names.
+const art = process.argv[3] ?? "index";
 const touched = new Set<string>();
 const handlers = new Map<string, (event: object) => void>();
 // The site's own art set, one piece of each kind, so the page never has to make its own.
@@ -19,8 +22,10 @@ const index = {
   volume: { file: "volume.webp", size: 128, depth: 1, order: [0] },
 };
 // The paint layer draws on a canvas; this stands in for one, taking any property, call or `new`.
+// Made-up art encodes its canvases, so one asked for a file gives an empty one.
+const encoded = (done: (blob: Blob) => void) => done(new Blob());
 const anything: object = new Proxy(function () {}, {
-  get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : key === "then" ? undefined : anything),
+  get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : key === "then" ? undefined : key === "toBlob" ? encoded : anything),
   set: () => true,
   apply: () => anything,
   construct: () => anything,
@@ -38,7 +43,12 @@ Object.assign(globalThis, {
       throw new Error("no IndexedDB here");
     },
   },
-  fetch: async () => Response.json(index),
+  // A picture decoded, for made-up art: the same stand-in as a canvas.
+  createImageBitmap: async () => anything,
+  fetch: async (url: string) =>
+    art === "404" || (art === "files404" && !String(url).endsWith("index.json"))
+      ? new Response("not found", { status: 404 })
+      : Response.json(index),
   window: {
     innerWidth: 800,
     innerHeight: 600,
@@ -51,7 +61,7 @@ Object.assign(globalThis, {
 });
 
 const { godel } = await import("../src/godel.ts");
-const { ART_FROM } = await import("../src/art.ts");
+const { ART_FROM, bank } = await import("../src/art.ts");
 const { on } = await import("../src/state.ts");
 const { attachInputs } = await import("../src/inputs.ts");
 
@@ -109,4 +119,7 @@ const hud = {
     },
   },
 };
-console.log(JSON.stringify({ touched: [...touched].sort(), from: ART_FROM, words, painted, hud }));
+// Where the site's art does not come (no index, or none of its files), what loading it says: the
+// reason the page gives on its veil.
+const load = art !== "index" && ART_FROM !== "generated" ? await bank.load(() => {}).then(() => "loaded", (error: Error) => error.message) : "";
+console.log(JSON.stringify({ touched: [...touched].sort(), from: ART_FROM, load, words, painted, hud }));

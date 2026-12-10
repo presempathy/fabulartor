@@ -41,7 +41,9 @@ of these that has some:
    press **forget yours**.
 2. **The set built for the site** with `just art`, in `public/art/`.
 3. **Pictures made up on the spot** (`src/generate.ts`): poured cells, drips, blooms, bands
-   and a few ink drawings, so the page works before anyone has given it art.
+   and a few ink drawings, so the page works before anyone has given it art. A site that
+   turns `VITE_SITE_MADE_UP` off (below) skips this: with no art of its own, it says the art
+   did not load.
 
 The page footer says which it is: `art: yours`, the credit the set was built with, or
 `art: made up`.
@@ -95,6 +97,7 @@ the variable, on a value the page cannot use.
 | `VITE_SITE_WORD` | `fabulous` | The word that, typed, writes the site's letters on the glass. 2 to 24 letters a to z, neither holding nor part of a word the page already knows (`zoom back camera`, `love`, `pollock`, `help`, `godel`), since typing one would set off the other. |
 | `VITE_SITE_LETTERS` | `FAB` | What that word writes. At most 12 characters. |
 | `VITE_SITE_YOUR_ART` | `on` | `off` takes away dropping pictures (a dropped file is refused, and the browser does not leave the page to open it), the **your art** button, the hint about dropping and the sheet's line about it, and shows the site's own art even in a browser that kept a visitor's pictures before. |
+| `VITE_SITE_MADE_UP` | `on` | `off` never shows made-up pictures. When the request for the site's index (`public/art/index.json`) fails (any answer but a success, or no connection) or gets no answer within ten seconds, or the index is not JSON or lacks a colour piece or a drawing, the page says "The art did not load (this site's art is missing). Reload to try again." instead. When the index loads but a file it names does not, the page gives that load's own reason, as it does with the setting on (each file gives up after thirty seconds; the whole load after two minutes, with "the art took too long to load"). A visitor's own pictures, where `VITE_SITE_YOUR_ART` takes them, still come first. |
 
 ```bash
 VITE_SITE_NAME="Harbour Prints" VITE_SITE_KEY=harbour-prints VITE_SITE_YOUR_ART=off \
@@ -174,7 +177,7 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 - Not yet run on a real phone; the raymarched worlds are the ones to watch there. The
   microphone, tilt and sound paths are not exercised by an automated check.
 - `just test` covers the frame-rate watch, the site's settings (checked, and reaching what the
-  page keeps, the word it knows and the built page) and the folder build (which pictures become which
+  page keeps, the word it knows, the art it falls back to and the built page) and the folder build (which pictures become which
   pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
   for want of it). The worlds themselves are one visual
   program with no automated check: they are looked at by hand in a browser, outside

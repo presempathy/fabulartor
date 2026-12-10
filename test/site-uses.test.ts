@@ -33,6 +33,7 @@ const why = (run: SpawnSyncReturns<string>) => `status ${run.status}, signal ${r
 type Seen = {
   touched: string[];
   from: string;
+  load: string;
   words: string[];
   painted: string[];
   hud: {
@@ -42,8 +43,9 @@ type Seen = {
   };
 };
 
-function page(settings: Record<string, string>, typed: string): Seen {
-  const run = spawnSync(process.execPath, [join(import.meta.dir, "site-child.ts"), typed], {
+/** The page run with `settings`, `typed` on its keys, and its art answered as `art` says. */
+function page(settings: Record<string, string>, typed: string, art: "index" | "404" | "files404" = "index"): Seen {
+  const run = spawnSync(process.execPath, [join(import.meta.dir, "site-child.ts"), typed, art], {
     cwd: root,
     env: env(settings),
     encoding: "utf8",
@@ -72,6 +74,25 @@ test("with visitor art off, the page never opens or takes a visitor's pictures, 
   expect(seen.from).toBe("built");
   // A dropped file is refused, not left to the browser, which would leave the page to open it.
   expect(seen.hud.yourArt).toEqual({ button: false, picker: false, hint: false, sheet: false, drop: { prevented: true, effect: "none", taken: 0 } });
+}, 60_000);
+
+test("with made-up art off, a site whose own art does not come says so, and makes none up", () => {
+  const off = { ...HARBOUR, VITE_SITE_YOUR_ART: "off", VITE_SITE_MADE_UP: "off" };
+  const missing = page(off, "", "404");
+  expect(missing.from).toBe("missing");
+  // What the veil gives as the reason: "The art did not load (…). Reload to try again."
+  expect(missing.load).toBe("this site's art is missing");
+  // The site's own art, when it comes, is shown as ever.
+  expect(page(off, "", "index").from).toBe("built");
+  // An index that comes with files that do not is the site's own art failing to load: the veil
+  // gives the file's own reason, as it does with made-up art on.
+  const unloaded = page(off, "", "files404");
+  expect(unloaded.from).toBe("built");
+  expect(unloaded.load).toBe("color-0.webp: 404");
+}, 60_000);
+
+test("with made-up art on, the default, a site whose own art does not come shows made-up art", () => {
+  expect(page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off" }, "", "404").from).toBe("generated");
 }, 60_000);
 
 test("a build carries the settings to the page and its script, and a bad setting stops it", () => {

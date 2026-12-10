@@ -13,6 +13,7 @@ test("a site with nothing set is fabulartor", () => {
     word: "fabulous",
     letters: "FAB",
     yourArt: true,
+    madeUp: true,
   });
 });
 
@@ -25,6 +26,7 @@ test("a site's own settings replace each default, and blank ones keep it", () =>
     VITE_SITE_WORD: "harbour",
     VITE_SITE_LETTERS: "HbR",
     VITE_SITE_YOUR_ART: "off",
+    VITE_SITE_MADE_UP: "off",
   });
   expect(own).toEqual({
     name: "Harbour Prints",
@@ -34,8 +36,10 @@ test("a site's own settings replace each default, and blank ones keep it", () =>
     word: "harbour",
     letters: "HbR",
     yourArt: false,
+    madeUp: false,
   });
-  expect(site({ VITE_SITE_NAME: "   ", VITE_SITE_YOUR_ART: "on" })).toMatchObject({ name: "fabulartor", yourArt: true });
+  expect(site({ VITE_SITE_NAME: "   ", VITE_SITE_YOUR_ART: "on", VITE_SITE_MADE_UP: " " })).toMatchObject({ name: "fabulartor", yourArt: true, madeUp: true });
+  expect(site({ VITE_SITE_MADE_UP: "on" })).toMatchObject({ madeUp: true });
 });
 
 test("a setting the page cannot use stops the build and names the setting", () => {
@@ -54,6 +58,7 @@ test("a setting the page cannot use stops the build and names the setting", () =
     ["VITE_SITE_WORD", "camera"], // part of zoom back camera
     ["VITE_SITE_LETTERS", "ABCDEFGHIJKLM"], // 13 letters
     ["VITE_SITE_YOUR_ART", "maybe"],
+    ["VITE_SITE_MADE_UP", "no"],
     ["VITE_SITE_NAME", "n".repeat(61)],
     ["VITE_SITE_TAGLINE", "t".repeat(81)],
     ["VITE_SITE_DESCRIPTION", "d".repeat(301)],
