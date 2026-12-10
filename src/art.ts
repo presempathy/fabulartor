@@ -30,6 +30,7 @@ import {
 } from "three";
 import { generated } from "./generate";
 import { yours, type ArtIndex, type ArtSet } from "./ingest";
+import { SITE } from "./site";
 import { S } from "./state";
 
 export type { Ink, Piece } from "./ingest";
@@ -54,7 +55,8 @@ async function kept(): Promise<ArtSet | null> {
   return set && usable(set.index) ? set : null;
 }
 
-const SET: ArtSet = (await kept()) ?? (await built()) ?? (await generated());
+// A site that does not take visitors' pictures shows its own, whatever a browser kept before.
+const SET: ArtSet = (SITE.yourArt ? await kept() : null) ?? (await built()) ?? (await generated());
 
 export const ART = SET.index;
 /** Where the art on show came from: "yours", "built" or "generated". */

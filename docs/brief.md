@@ -108,3 +108,24 @@ The plan, in the order it can be done:
    Authentik `fabulartor-writers` group.
 5. **A visitor's own pictures stay in their browser**, as now. The lake holds only the site's
    art.
+
+## Ask 3: a site of its own (2026-12-09)
+
+1. "ok ya make sure fabulator has all the stuff we would want cause gonna change this" (quoted
+   as typed). The single-artist site this engine was copied from is to be rebuilt on it, so
+   fabulartor has to be able to be that site.
+
+That site's code at the commit it runs was compared with this repository, file by file.
+Everything it does is here, hardened by the reviews, except what made it that site, which this
+repository had written in as fabulartor's: its name and the words about it, the name a
+visitor's number is kept under (moving the site would have started every returning visitor's
+number over), and the word that writes its name on the glass. It also had no way for a visitor
+to bring their own pictures.
+
+| Question | Decision | What it means here |
+|---|---|---|
+| Visitors' own pictures on a single-artist site | **A setting, on unless turned off** (Andrew, 2026-12-09) | `VITE_SITE_YOUR_ART=off` takes away the drop (a dropped file is refused, so the browser does not leave the page to open it), the button, their hint and their line in the sheet, and `src/art.ts` skips a set a browser kept before. |
+| How a site says who it is | **Variables read when it is built** | `VITE_SITE_*`, read by `src/site.ts`: Vite already takes them from the environment and from `.env` files, so there is no new file format and no new dependency. `vite.config.ts` checks them, so a bad one stops the build, and fills `index.html` from them, escaped. `.env`, `.env.*` and `*.local` files are ignored, so a site keeps its own settings out of this repository. |
+| Where a visitor's things are kept | **Under the site's key** | `KEY.godel` and an IndexedDB database `KEY`; a site that moves here keeps its old key and its visitors keep their numbers. Unset, both names are what they were. |
+| The link preview's description | **The page's description** | `og:description` was a shorter line of its own; it now takes `VITE_SITE_DESCRIPTION`, so a site writes one description, not two. |
+| A site's choice of pictures | **Still no manifest** | Which pictures, how each photograph is cropped to the work, and which are left out are settled before `just art`, by the site, as "No manifest" above says. |

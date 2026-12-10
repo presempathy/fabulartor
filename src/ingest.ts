@@ -5,6 +5,7 @@
 // builds with ImageMagick, made here with a canvas. Used for pictures a visitor adds, which
 // never leave the device (they are kept in this browser's IndexedDB until forgotten), and for
 // the pictures generate.ts makes when the site has no art of its own.
+import { SITE } from "./site";
 
 export type Piece = { id: string; a: number; p: string[]; m: string };
 export type Ink = { id: string; a: number };
@@ -331,7 +332,7 @@ export function fromMemory(made: Made, from: ArtFrom): ArtSet {
 
 // --- the visitor's own art, kept in this browser ------------------------------------------------
 
-const DB = "fabulartor";
+const DB = SITE.key;
 const STORE = "art";
 const KEY = "yours";
 

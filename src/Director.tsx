@@ -7,6 +7,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { godel } from "./godel";
 import { paint } from "./paint";
+import { SITE } from "./site";
 import { askShift, emit, on, S, WORLD_NAMES } from "./state";
 import { useUi } from "./store";
 import { Curved } from "./worlds/Curved";
@@ -20,6 +21,26 @@ import { Pour } from "./worlds/Pour";
 const WORLDS = [Gallery, Curved, Fold, Fourth, Dip, Pour];
 const N = WORLDS.length;
 const ease = (t: number) => t * t * (3 - 2 * t);
+
+/** What a known word does once typed (src/inputs.ts hears them; the sheet answers `help` itself). */
+export function answerWord(word: string): void {
+  if (word === "zoom back camera") {
+    // Out of whatever this is, to the gallery, where a picture of it now hangs.
+    emit("next", 0);
+  } else if (word === SITE.word) {
+    for (const letter of SITE.letters) paint.glyph(letter);
+    S.el.fill(1);
+  } else if (word === "love") {
+    paint.glyph("♥");
+    S.el[0] = S.el[5] = 1;
+  } else if (word === "pollock") {
+    S.idle = 30; // the ghost hands take over at once
+    for (let i = 0; i < 9; i++) paint.splat(Math.random() * 1.8 - 0.9, Math.random() * 1.6 - 0.8, 0.6 + Math.random());
+  } else if (word === "godel") {
+    S.el[4] = 1;
+    askShift("word");
+  }
+}
 
 export function Director() {
   const world = useUi((s) => s.world);
@@ -44,24 +65,7 @@ export function Director() {
       const n = Number(key);
       if (Number.isInteger(n) && n >= 1 && n <= N) go(n - 1);
     });
-    const offWord = on("word", (word) => {
-      if (word === "zoom back camera") {
-        // Out of whatever this is, to the gallery, where a picture of it now hangs.
-        emit("next", 0);
-      } else if (word === "fabulous") {
-        for (const letter of "FAB") paint.glyph(letter);
-        S.el.fill(1);
-      } else if (word === "love") {
-        paint.glyph("♥");
-        S.el[0] = S.el[5] = 1;
-      } else if (word === "pollock") {
-        S.idle = 30; // the ghost hands take over at once
-        for (let i = 0; i < 9; i++) paint.splat(Math.random() * 1.8 - 0.9, Math.random() * 1.6 - 0.8, 0.6 + Math.random());
-      } else if (word === "godel") {
-        S.el[4] = 1;
-        askShift("word");
-      }
-    });
+    const offWord = on("word", answerWord);
     // Keys and taps leave their mark on the glass as well as on the world.
     const offGlyph = on("key", (key) => {
       if (key.length === 1 && key !== " " && !(key >= "0" && key <= "9")) paint.glyph(key);

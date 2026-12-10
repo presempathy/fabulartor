@@ -10,6 +10,7 @@
 //   heard   microphone level, three bands, pitch and sudden sounds
 //   tilted  the phone's lean and shakes
 import { godel } from "./godel";
+import { SITE, WORDS_TAKEN } from "./site";
 import { askShift, clamp, damp, emit, S } from "./state";
 import { useUi } from "./store";
 
@@ -32,7 +33,7 @@ let typed = "";
 const HOVER_EYE = 0.45;
 
 /** Words the site knows when typed. */
-const WORDS = ["zoom back camera", "fabulous", "love", "pollock", "help", "godel"];
+const WORDS = [...WORDS_TAKEN, SITE.word];
 
 function touch(): void {
   S.idle = 0;

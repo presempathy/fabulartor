@@ -22,9 +22,9 @@ install:
 typecheck: install
 	@mise exec -- bun run typecheck
 
-# The frame-rate watch, the shift limit, the art build and this tree's licence-kit scripts. The
-# whole-build test needs ImageMagick 7 and the whole-audit tests need Trivy; each says when it
-# is skipped.
+# The frame-rate watch, the shift limit, the site's settings and their uses, the art build and this tree's
+# licence-kit scripts. The whole-build test needs ImageMagick 7 and the whole-audit tests need
+# Trivy; each says when it is skipped.
 test: install
 	@mise exec -- bun test
 

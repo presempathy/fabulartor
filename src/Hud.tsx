@@ -10,11 +10,12 @@ import { ART, ART_FROM } from "./art";
 import { godel } from "./godel";
 import { forgetYours, keepYours, make, MAX_YOURS } from "./ingest";
 import { canTilt, startTilt, toggleMic } from "./inputs";
+import { SITE } from "./site";
 import { toggleSound } from "./sound";
 import { askShift, ELEMENTS, emit, on, S, WORLD_NAMES } from "./state";
 import { useUi } from "./store";
 
-const HINTS = [
+export const HINTS = [
   "there is no goal",
   "move. tap. type. scroll. shout.",
   "it gets stranger when you leave it alone",
@@ -22,7 +23,7 @@ const HINTS = [
   "the colour you touch decides what happens",
   "now and then a picture is this page",
   "resize the window. it notices.",
-  "drop your own pictures anywhere",
+  ...(SITE.yourArt ? ["drop your own pictures anywhere"] : []),
 ];
 
 const LOADING = ["stretching canvas", "mixing paint", "stacking paintings into a solid block", "folding space"];
@@ -44,7 +45,7 @@ function reading(color: Color, element: number): string {
   return `${name} · ${ELEMENTS[element]} · ${NOTES[Math.floor(hsl.h * 12) % 12]} · ${DOES[element]}`;
 }
 
-const SENSES: [string, string][] = [
+export const SENSES: [string, string][] = [
   ["move", "steers, and paints with the colour under the pointer"],
   ["wheel, pinch, arrows", "fly forward and back (shift: faster)"],
   ["tap", "the colour you touch is an element: fire, earth, water, air, the dark, the pale. Each does its own thing from where you touched"],
@@ -60,10 +61,36 @@ const SENSES: [string, string][] = [
   ["listen", "bass swells it, a held note tints it and lifts the guides, a clap kicks it"],
   ["tilt", "paint runs downhill, the view rolls"],
   ["the figures", "touch one. It says something true and opens a way"],
-  ["your art", "drop pictures anywhere, or press your art: they become everything here. They stay in this browser and are sent nowhere"],
+  ...(SITE.yourArt
+    ? ([["your art", "drop pictures anywhere, or press your art: they become everything here. They stay in this browser and are sent nowhere"]] as [string, string][])
+    : []),
 ];
 
 type Adding = { done: number; total: number; error?: string } | null;
+
+/**
+ * Pictures dropped anywhere on the page are handed to `take`, on a site that lets visitors add
+ * them. Elsewhere a drop is refused, so the browser does not leave the page to open the file.
+ * Returns how to stop.
+ */
+export function takeDrops(take: (files: File[]) => void): () => void {
+  const over = (e: DragEvent) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    if (!SITE.yourArt) e.dataTransfer.dropEffect = "none";
+  };
+  const drop = (e: DragEvent) => {
+    if (!e.dataTransfer?.files.length) return;
+    e.preventDefault();
+    if (SITE.yourArt) take([...e.dataTransfer.files]);
+  };
+  window.addEventListener("dragover", over);
+  window.addEventListener("drop", drop);
+  return () => {
+    window.removeEventListener("dragover", over);
+    window.removeEventListener("drop", drop);
+  };
+}
 
 // One set of pictures is made at a time; a drop while one is being made is ignored.
 let adding = false;
@@ -146,23 +173,7 @@ export function Hud() {
   const [adding, setAdding] = useState<Adding>(null);
   const picker = useRef<HTMLInputElement>(null);
 
-  // Pictures dropped anywhere on the page become its art.
-  useEffect(() => {
-    const over = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
-    };
-    const drop = (e: DragEvent) => {
-      if (!e.dataTransfer?.files.length) return;
-      e.preventDefault();
-      void addArt([...e.dataTransfer.files], setAdding);
-    };
-    window.addEventListener("dragover", over);
-    window.addEventListener("drop", drop);
-    return () => {
-      window.removeEventListener("dragover", over);
-      window.removeEventListener("drop", drop);
-    };
-  }, []);
+  useEffect(() => takeDrops((files) => void addArt(files, setAdding)), []);
 
   // The number changes with every input; reading it twice a second is plenty.
   useEffect(() => {
@@ -210,7 +221,7 @@ export function Hud() {
   if (failed) {
     return (
       <div className="veil">
-        <p className="mark">fabulartor</p>
+        <p className="mark">{SITE.name}</p>
         <p>The art did not load ({failed}). Reload to try again.</p>
       </div>
     );
@@ -218,7 +229,7 @@ export function Hud() {
   if (!ready) {
     return (
       <div className="veil" role="status">
-        <p className="mark">fabulartor</p>
+        <p className="mark">{SITE.name}</p>
         <p>{LOADING[Math.min(LOADING.length - 1, Math.floor(progress * LOADING.length))]}</p>
         <div className="bar" aria-hidden="true">
           <i style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -230,8 +241,8 @@ export function Hud() {
   return (
     <div className="hud">
       <header>
-        <h1 className="mark">fabulartor</h1>
-        <p className="sub">any art, alive</p>
+        <h1 className="mark">{SITE.name}</h1>
+        <p className="sub">{SITE.tagline}</p>
       </header>
       {adding ? (
         <p className="hint reading" role="status">
@@ -296,21 +307,25 @@ export function Hud() {
           <button type="button" aria-pressed={sheet} onClick={() => setSheet((open) => !open)} title="What everything does (?)">
             ?
           </button>
-          <button type="button" disabled={!!adding && !adding.error} onClick={() => picker.current?.click()} title="Use your own pictures. They are made into art here and kept in this browser; nothing is sent anywhere.">
-            your art
-          </button>
-          <input
-            ref={picker}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={(e) => {
-              const files = [...(e.currentTarget.files ?? [])];
-              e.currentTarget.value = "";
-              void addArt(files, setAdding);
-            }}
-          />
+          {SITE.yourArt && (
+            <>
+              <button type="button" disabled={!!adding && !adding.error} onClick={() => picker.current?.click()} title="Use your own pictures. They are made into art here and kept in this browser; nothing is sent anywhere.">
+                your art
+              </button>
+              <input
+                ref={picker}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  const files = [...(e.currentTarget.files ?? [])];
+                  e.currentTarget.value = "";
+                  void addArt(files, setAdding);
+                }}
+              />
+            </>
+          )}
           {ART_FROM === "yours" && (
             <button type="button" onClick={() => void forgetYours().then(() => window.location.reload(), (error) => showError(setAdding, error))} title="Forget your pictures and show the site's own art again">
               forget yours

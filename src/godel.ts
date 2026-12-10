@@ -6,10 +6,11 @@
 // the k-th symbol, all multiplied together. The number seeds what the site shows next, so the
 // picture on screen is a statement about everything the visitor has done here, which the site
 // can display but not check. It is kept between visits and never sent anywhere.
+import { SITE } from "./site";
 import { hash } from "./state";
 
 const MAX_SYMBOLS = 512; // after this many the system starts a new epoch
-const KEY = "fabulartor.godel";
+const KEY = `${SITE.key}.godel`;
 
 function primes(count: number): number[] {
   const out: number[] = [];

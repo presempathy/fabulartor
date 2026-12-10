@@ -6,7 +6,9 @@ films, fluids and solid blocks; a layer of drip paint sits on the glass in front
 every way of touching the page does its own thing.
 
 Bring your own: drop pictures anywhere on the page, or press **your art**. They are made into
-the art right there in the browser, kept in that browser, and sent nowhere.
+the art right there in the browser, kept in that browser, and sent nowhere. A site built from
+this engine for one artist can turn that off, and give itself its own name
+([below](#making-it-a-site-of-its-own)).
 
 ## Run it
 
@@ -75,6 +77,36 @@ IndexedDB. Up to 128 pictures at a time; ones the browser cannot read (HEIC outs
 for example) are skipped. Then the page reloads with them, because the worlds write the number
 of pieces into their shaders when they load.
 
+## Making it a site of its own
+
+A site built from this engine says who it is when it is built. Each setting is a `VITE_SITE_*`
+variable, taken from the environment or from a `.env` file beside this README, such as
+`.env.production.local` (git ignores `.env` and every `.env.*` and `*.local` file, so one
+site's settings never enter this repository); one
+left unset or blank is fabulartor's own. `src/site.ts` reads them, and the build stops, naming
+the variable, on a value the page cannot use.
+
+| Variable | Unset | What it sets |
+|---|---|---|
+| `VITE_SITE_NAME` | `fabulartor` | The page's title, its name on the page and while it loads, and the link preview's title. At most 60 characters. |
+| `VITE_SITE_TAGLINE` | `any art, alive` | The line under the name. At most 80 characters. |
+| `VITE_SITE_DESCRIPTION` | `Any art, alive: pictures made into six worlds…` | The description search engines and link previews show. At most 300 characters. |
+| `VITE_SITE_KEY` | `fabulartor` | What the site keeps in a visitor's browser is named by it: their number (`KEY.godel` in localStorage) and their own pictures (an IndexedDB database called `KEY`). 1 to 40 characters: lower-case letters a to z, digits, dots and dashes, starting with a letter or digit. A site that moves onto this engine keeps the key it had, so returning visitors keep their number. |
+| `VITE_SITE_WORD` | `fabulous` | The word that, typed, writes the site's letters on the glass. 2 to 24 letters a to z, neither holding nor part of a word the page already knows (`zoom back camera`, `love`, `pollock`, `help`, `godel`), since typing one would set off the other. |
+| `VITE_SITE_LETTERS` | `FAB` | What that word writes. At most 12 characters. |
+| `VITE_SITE_YOUR_ART` | `on` | `off` takes away dropping pictures (a dropped file is refused, and the browser does not leave the page to open it), the **your art** button, the hint about dropping and the sheet's line about it, and shows the site's own art even in a browser that kept a visitor's pictures before. |
+
+```bash
+VITE_SITE_NAME="Harbour Prints" VITE_SITE_KEY=harbour-prints VITE_SITE_YOUR_ART=off \
+  VITE_SITE_DESCRIPTION="Prints from the harbour, alive." just build
+```
+
+Unset, the description invites visitors to bring their own pictures, so a site that turns
+`VITE_SITE_YOUR_ART` off gives its own.
+
+The art itself is built as above, with `just art DIR --credit … --credit-url …` saying whose
+it is.
+
 ## The worlds
 
 | Name | What it is | File |
@@ -107,8 +139,8 @@ Each file starts with what the world is and what each input does in it.
 | Microphone (the "listen" button) | Bass swells things, a held note tints the picture and lifts the guides, a sudden sound kicks. Sound is measured on the device and sent nowhere. |
 | Tilt (phones) | Paint runs downhill; the view rolls. |
 | The ink figures | Guides. Touch one: it says something, then opens a way. |
-| Typing `fabulous`, `love`, `pollock`, `godel`, `help` | Things happen. |
-| Dropping pictures on the page, or **your art** | They become the art. |
+| Typing the site's word (`fabulous` unless it sets its own), `love`, `pollock`, `godel`, `help` | Things happen. |
+| Dropping pictures on the page, or **your art** (unless the site turns them off) | They become the art. |
 | Doing nothing | The ghost hands paint, the site steers itself, and after a minute it moves on. |
 
 The number in the corner is the visitor's own: every input is a symbol, and the symbols are
@@ -130,6 +162,7 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 | `src/fly.ts`, `src/probe.ts` | Flying, and asking a raymarched world how far things are. |
 | `src/Director.tsx` | Which world is on, and the melt between them. |
 | `src/Hud.tsx`, `src/sound.ts`, `src/godel.ts` | The words on the page, the sound, the number. |
+| `src/site.ts` | The site's own settings (`VITE_SITE_*`), and filling them into `index.html`. |
 | `scripts/art.mjs` | The art build. |
 | `docs/brief.md` | What was asked for, and the decisions taken. |
 
@@ -140,7 +173,8 @@ shown, is kept in the browser's storage, and is never sent anywhere.
   not built.
 - Not yet run on a real phone; the raymarched worlds are the ones to watch there. The
   microphone, tilt and sound paths are not exercised by an automated check.
-- `just test` covers the frame-rate watch and the folder build (which pictures become which
+- `just test` covers the frame-rate watch, the site's settings (checked, and reaching what the
+  page keeps, the word it knows and the built page) and the folder build (which pictures become which
   pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
   for want of it). The worlds themselves are one visual
   program with no automated check: they are looked at by hand in a browser, outside
