@@ -129,3 +129,24 @@ to bring their own pictures.
 | Where a visitor's things are kept | **Under the site's key** | `KEY.godel` and an IndexedDB database `KEY`; a site that moves here keeps its old key and its visitors keep their numbers. Unset, both names are what they were. |
 | The link preview's description | **The page's description** | `og:description` was a shorter line of its own; it now takes `VITE_SITE_DESCRIPTION`, so a site writes one description, not two. |
 | A site's choice of pictures | **Still no manifest** | Which pictures, how each photograph is cropped to the work, and which are left out are settled before `just art`, by the site, as "No manifest" above says. |
+
+## Ask 4: a clear mode (2026-12-09)
+
+Andrew's idea, for the single-artist site built on this engine (paraphrased here, since this
+repository names no artist): keep the wild version as it is, and give the artist a second one
+that traces and zooms into the art so it is recognizable, in surroundings just as psychedelic
+but less confusing, where the art can be seen; stop the whiteouts, and in their place have a
+smart autopilot that goes for the most interesting interactions.
+
+A review note Andrew passed on the same day added one more: a site moved onto this engine
+shows made-up paintings, labelled "art: made up", when its own art is missing or slow to
+answer, where the site it came from said the paintings did not load.
+
+| Question | Decision | What it means here |
+|---|---|---|
+| Where the clearer abilities go | **fabulartor, as a mode** (Andrew, 2026-12-09) | `VITE_SITE_MODE=clear`; unset or `wild` keeps everything as it is today. |
+| When the autopilot drives | **When the visitor is idle** (Andrew, 2026-12-09) | It stages the most interesting things itself once the visitor stops, and gives way at their first move. |
+| Whiteouts | **Capped in clear mode** (Andrew, 2026-12-09) | No frame washes out to white; the wild mode keeps its floods. |
+| Made-up art on a site with its own | **A setting, on unless turned off** (Andrew, 2026-12-09) | `VITE_SITE_MADE_UP=off`: a site whose own art is missing shows that it did not load, not invented paintings. |
+
+`docs/plan-clear-mode.md` is the plan for building these, written before any of it was.
