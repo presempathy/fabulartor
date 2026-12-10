@@ -144,9 +144,9 @@ answer, where the site it came from said the paintings did not load.
 
 | Question | Decision | What it means here |
 |---|---|---|
-| Where the clearer abilities go | **fabulartor, as a mode** (Andrew, 2026-12-09) | `VITE_SITE_MODE=clear`; unset or `wild` keeps everything as it is today. |
+| Where the clearer abilities go | **fabulartor, as a mode** (Andrew, 2026-12-09) | `VITE_SITE_MODE=clear`; unset or `wild` keeps everything as it is today but the whiteouts (below). |
 | When the autopilot drives | **When the visitor is idle** (Andrew, 2026-12-09) | It stages the most interesting things itself once the visitor stops, and gives way at their first move. |
-| Whiteouts | **Capped in clear mode** (Andrew, 2026-12-09) | No frame washes out to white; the wild mode keeps its floods. |
+| Whiteouts | **Off by default, in both modes** (Andrew, 2026-12-09) | No frame washes out to white. A site turns them back on in a local file, `~/.config/fabulator/<project>/config.toml`. This row first said "capped in clear mode" and credited Andrew, though the option he had picked said "capped everywhere"; asked, he said "dont whitout by default in either" and "setting for the project locally in a toml file in ~/.config/fabulator/<project>/config.toml configures whiteouts" (quoted as typed). |
 | Made-up art on a site with its own | **A setting, on unless turned off** (Andrew, 2026-12-09) | `VITE_SITE_MADE_UP=off`: a site whose own art is missing shows that it did not load, not invented paintings. |
 
 `docs/plan-clear-mode.md` is the plan for building these, written before any of it was.

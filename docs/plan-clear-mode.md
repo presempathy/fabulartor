@@ -1,4 +1,4 @@
-# Plan: a clear mode, and no made-up art where a site's own is missing
+# Plan: no made-up art where a site's own is missing, no whiteouts, and a clear mode
 
 Written 2026-12-09, before any of it was built; the design record is `docs/brief.md`, Ask 4.
 Line numbers are those of `main` at `dcf03c5c` (fabulartor #3, `feat/site-settings`, merged).
@@ -7,16 +7,19 @@ Line numbers are those of `main` at `dcf03c5c` (fabulartor #3, `feat/site-settin
 
 1. **`VITE_SITE_MADE_UP`** (`on` unless `off`). Off: a site whose own art is missing or slow
    shows that it did not load, never made-up paintings.
-2. **`VITE_SITE_MODE`** (`wild` unless `clear`). Clear: the art recognizable (traced, zoomed
-   into, shown whole), surroundings as psychedelic but less confusing, no whiteouts, and an
-   autopilot that takes over when the visitor is idle. Wild is today's engine, unchanged.
+2. **No whiteouts by default, in either mode.** A site turns them back on with
+   `whiteouts = true` in a local file, `~/.config/fabulator/<project>/config.toml`.
+3. **`VITE_SITE_MODE`** (`wild` unless `clear`). Clear: the art recognizable (traced, zoomed
+   into, shown whole), surroundings as psychedelic but less confusing, and an autopilot that
+   takes over when the visitor is idle. Wild is today's engine, less its whiteouts (step 2).
 
 ## Order of work
 
 | Step | Branch | Tier | What |
 |---|---|---|---|
 | 1 | `feat/made-up-switch` | medium | `VITE_SITE_MADE_UP`. Small and separate, so it can land first. |
-| 2 | `feat/clear-mode` (this lane) | medium, likely high | `VITE_SITE_MODE`, built in three commits: 2a whiteouts, 2b seeing the art, 2c the autopilot. One pull request, or three if the diff passes about 1,500 lines. |
+| 2 | `feat/whiteouts-off` | medium | No whiteouts by default in both modes, and the local file that turns them back on. Before clear mode, so a site loses its whiteouts without waiting for it. |
+| 3 | `feat/clear-mode` (the lane `~/code/branch/fabulartor/clear-mode/main`) | medium, likely high | `VITE_SITE_MODE`, built in two commits: 3a seeing the art, 3b the autopilot. One pull request, or two if the diff passes about 1,500 lines. |
 
 Each step: write the failing tests first; then the code; then the mutation check (revert each
 use of the setting and watch a test fail); then `just check` and `just security-check`; then
@@ -38,36 +41,57 @@ look in a browser; then the review (below).
 - README settings table row (the `docs/brief.md` decision row is already written).
 - Seen in a browser: `VITE_SITE_MADE_UP=off` with no `public/art` shows the failure veil.
 
-## Step 2a: whiteouts (clear mode only)
+## Step 2: no whiteouts by default (both modes)
 
 Where a frame washes out today (found 2026-12-09):
 
 | Where | What |
 |---|---|
-| `src/Post.tsx:388` | **The bored invert.** Once a visitor has been idle long enough (`S.bored > 0.9`, which rises from about 14 s idle, `src/inputs.ts:411`), the whole frame pulses towards its negative; a dark frame turns white. This is the whiteout the autopilot replaces. |
+| `src/Post.tsx:388` | **The bored invert.** Once a visitor has been idle long enough (`S.bored > 0.9`, which rises from about 14 s idle, `src/inputs.ts:411`), the whole frame pulses towards its negative; a dark frame turns white. This is the main whiteout; in clear mode the autopilot (3b) takes over long before it. |
 | `src/Post.tsx:389` | Bloom: `0.5 + pulse·0.9 + bass·1.2 + melt·0.8 + el[5]·0.8`, up to about 4.2. |
 | `src/Post.tsx:148` | The pale element floods light from the touch: `col += uEl[5]·exp(-tr·2.2)·0.4`. |
 | `src/Post.tsx:146-147` | The dark element's negative around the touch. |
 | `src/Post.tsx:108` | The eye's ring, ×1.6. |
 | `src/Director.tsx:32` | `answerWord()`: the site's word sets every element at once (`S.el.fill(1)`), pale and dark together. |
 
-What changes in clear mode:
+What changes by default, in both modes (`whiteouts = true` puts back today's numbers exactly):
 
-- No bored invert: the autopilot (2c) takes over long before boredom would.
+- No bored invert.
 - Bloom capped (about 0.9), pale flood scaled to about a third, the negative and the eye ring
   softened, and the site's word lifts the palette, not every element at once.
 - A shoulder in the trip pass, so no channel clips to flat white: above a knee of about 0.8,
   highlights roll off (`c / (1 + max(c - knee, 0))`).
-- Put the numbers in one pure function (for example `light(state, clear)` in a new
+- Put the numbers in one pure function (for example `light(state, whiteouts)` in a new
   `src/light.ts`) that `Post.tsx` calls, so they can be tested without WebGL.
+
+The local file (Andrew, 2026-12-09):
+
+```toml
+# ~/.config/fabulator/<project>/config.toml
+whiteouts = true   # unset or false: no whiteouts
+```
+
+- `vite.config.ts` reads it when the site is built; no file means no whiteouts. It is local,
+  so a build on a machine without the file gets the default.
+- A malformed file, an unknown key or a value that is not `true` or `false` stops the build,
+  naming the file, as a bad `VITE_SITE_*` setting does.
+- Parsing: `Bun.TOML.parse`, with no new dependency. It exists only under Bun, and `bun run
+  build` runs Vite under Node (its `#!/usr/bin/env node`), so `build` becomes `bun --bun vite
+  build`; the tests already run Vite's JS API under Bun. If Vite fails under Bun, a small TOML
+  package is the fallback, and it needs Andrew's yes.
+- To confirm with Andrew when this step starts: `<project>` read as the site's key
+  (`VITE_SITE_KEY`, `fabulartor` when unset); the folder spelled `fabulator` as he typed it,
+  though the engine is `fabulartor`.
+- Tests: in a child build with `HOME` set to a scratch folder, no file gives whiteouts off,
+  `whiteouts = true` gives them on, and `whiteouts = "yes"` stops the build naming the file.
 
 Measuring it: a scripted browser run (Chrome DevTools) of a build with no visitor input for 3
 minutes, plus scripted taps on pale spots, takes a screenshot every 2 s. For each,
 `magick shot.png -colorspace gray -threshold 92% -format '%[fx:mean]' info:` is the share of
-near-white pixels; a frame over 0.5 is a whiteout. **Done when** a clear build has none, and a
-wild build of the same commit still has its invert (the wild mode must not change).
+near-white pixels; a frame over 0.5 is a whiteout. **Done when** a default build has none in
+either mode, and a wild build with `whiteouts = true` still has its invert.
 
-## Step 2b: seeing the art
+## Step 3a: seeing the art
 
 - A new world, `look` (`src/worlds/Look.tsx`), is the hub in clear mode in place of the gallery
   (which stays reachable). It shows the current piece flat, whole and undistorted, from its full
@@ -76,7 +100,7 @@ wild build of the same commit still has its invert (the wild mode must not chang
 - **Contour trace:** in the shader, the edges of the piece (Sobel on its texture) glow in the
   palette's colours, revealed by a front that travels across the piece and leaves the lines
   drawn for a while, so the trace follows the art's own shapes.
-- **Zoom:** a slow move from the whole piece into its salient spots and back (spots from 2c's
+- **Zoom:** a slow move from the whole piece into its salient spots and back (spots from 3b's
   sampler), never cropping the piece out of view.
 - **Less confusing in clear mode:** the trip pass's warps stay outside the piece, or at about a
   third over it; fewer guides at once; the drip paint fainter over the piece; hops between
@@ -85,7 +109,7 @@ wild build of the same commit still has its invert (the wild mode must not chang
   frame), and that the mode puts `look` first in `WORLDS` (`src/Director.tsx:21`,
   `src/state.ts:9`).
 
-## Step 2c: the autopilot (clear mode only)
+## Step 3b: the autopilot (clear mode only)
 
 - `src/autopilot.ts`, ticked once per frame. Once the visitor has been idle for about 6 s
   (`S.idle`, reset by any input at `src/inputs.ts:39`), it runs beats of 4 to 8 s each:
@@ -103,9 +127,9 @@ wild build of the same commit still has its invert (the wild mode must not chang
 - Tests with a fake clock: nothing before 6 s idle; it stops on input; beats come in order; the
   most saturated candidate wins; the table from element to world.
 - **Done when** a recorded 2 minutes of idling in a clear build shows zooms, traces and taps
-  with no whiteouts, and a wild build of the same commit idles as before.
+  with no whiteouts, and a wild build of the same commit idles as before (ghost hands, hops).
 
-## Open, to ask when step 2 lands
+## Open, to ask when step 3 lands
 
 - A site that publishes both modes (one at its root, one in a folder) may want a link from
   each to the other: a further `VITE_SITE_*` setting, not part of this plan until Andrew says.
