@@ -109,6 +109,24 @@ The plan, in the order it can be done:
 5. **A visitor's own pictures stay in their browser**, as now. The lake holds only the site's
    art.
 
+### Whose identities (2026-12-11)
+
+"make sure the identities are tied to pawthentik profiles" (Andrew, quoted as typed, of the
+artist and admin accounts that would add a site's art and decide what stays).
+
+So when step 4 is built, a person who signs in to add art, or to accept or remove it, is a
+person pawthentik knows, and what that person may do is what pawthentik answers for them: the
+server asks on each request and refuses when it gets no answer. fabulartor keeps no accounts,
+roles or passwords of its own, and no broker principal stands for a person: the two in step 2
+stay the server's and the build's.
+
+Two things this leaves to settle before step 4 is built, neither decided here:
+
+- Which of pawthentik's rights make an artist and which an admin.
+- Whether step 4's stand-in, the Authentik `fabulartor-writers` group, may still be used until
+  pawthentik's `web` system is built. As written, it lets people in by a group pawthentik does
+  not hold.
+
 ## Ask 3: a site of its own (2026-12-09)
 
 1. "ok ya make sure fabulator has all the stuff we would want cause gonna change this" (quoted
