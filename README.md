@@ -110,6 +110,25 @@ Unset, the description invites visitors to bring their own pictures, so a site t
 The art itself is built as above, with `just art DIR --credit … --credit-url …` saying whose
 it is.
 
+### What the machine building a site adds
+
+By default no frame washes out to white: nothing turns the frame to its negative when a visitor
+has been idle a while, the bloom is capped, the pale's and the dark's light from a touch and
+the eye's ring are softened, highlights roll off before they reach white, and the site's word
+sets fire, earth, water and air rather than every element. The machine that builds a site can
+put back the brighter page this engine had before, in a file of its own outside every
+repository, named by the site's key (`VITE_SITE_KEY`, `fabulartor` unset):
+
+```toml
+# ~/.config/fabulartor/harbour-prints/config.toml
+whiteouts = true   # unset or false: no frame washes out to white
+```
+
+`local.ts` reads it when the site is built (Vite runs under Bun for this, `bun --bun vite`, so
+`just build` and `just dev` do), so a build on a machine without the file gets the default. A
+file that is not TOML, a key other than `whiteouts`, or a value that is not `true` or `false`
+stops the build, naming the file.
+
 ## The worlds
 
 | Name | What it is | File |
@@ -160,12 +179,14 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 | `src/state.ts` | Every per-frame number: the inputs as they stand, the clocks, the events. |
 | `src/inputs.ts` | Turns pointer, keys, wheel, microphone and tilt into those numbers. |
 | `src/Post.tsx` | The glass: paint, touch effects, the eye, the guides, feedback, bloom. |
+| `src/light.ts` | How bright a frame may get, with whiteouts or without. |
 | `src/paint.ts` | The drip painting. |
 | `src/guides.ts` | The ink figures and what they say. |
 | `src/fly.ts`, `src/probe.ts` | Flying, and asking a raymarched world how far things are. |
 | `src/Director.tsx` | Which world is on, and the melt between them. |
 | `src/Hud.tsx`, `src/sound.ts`, `src/godel.ts` | The words on the page, the sound, the number. |
 | `src/site.ts` | The site's own settings (`VITE_SITE_*`), and filling them into `index.html`. |
+| `local.ts` | What the machine building a site adds (`~/.config/fabulartor/KEY/config.toml`). |
 | `scripts/art.mjs` | The art build. |
 | `docs/brief.md` | What was asked for, and the decisions taken. |
 
@@ -177,8 +198,9 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 - Not yet run on a real phone; the raymarched worlds are the ones to watch there. The
   microphone, tilt and sound paths are not exercised by an automated check.
 - `just test` covers the frame-rate watch, the site's settings (checked, and reaching what the
-  page keeps, the word it knows, the art it falls back to and the built page) and the folder build (which pictures become which
-  pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
+  page keeps, the word it knows, the art it falls back to and the built page), how bright a frame
+  may get with whiteouts and without, the machine's own file, and the folder build (which
+  pictures become which pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
   for want of it). The worlds themselves are one visual
   program with no automated check: they are looked at by hand in a browser, outside
   `just test`, with each of the three art sources (made up, built, a visitor's own). A pull

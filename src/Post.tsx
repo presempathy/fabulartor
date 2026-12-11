@@ -13,6 +13,8 @@
 //     fill it themselves; for the others it shows the picture's edges, as ink);
 //   - the guides, the ink figures as light;
 //   - swirl, kaleidoscope, melt, colour split, and the previous frame bleeding through.
+// How bright any of it may get is light.ts's: unless a site's local file turns whiteouts on, no
+// frame washes out to white.
 // The finished frame is handed back to the worlds (S.self) to hang as a picture of the site.
 import { useFrame, useThree } from "@react-three/fiber";
 import { BloomEffect, EffectComposer, EffectPass, Pass, RenderPass } from "postprocessing";
@@ -22,6 +24,7 @@ import { bank } from "./art";
 import { COMMON, FULLSCREEN_VERT, glsl } from "./glsl";
 import { guides } from "./guides";
 import { tickInputs } from "./inputs";
+import { light, WHITEOUTS } from "./light";
 import { paint } from "./paint";
 import { clamp, damp, elementOf, emit, on, S } from "./state";
 
@@ -42,6 +45,7 @@ uniform float uGuideLayer[3];
 uniform float uEl[6];
 uniform vec3 uTint;
 uniform float uTime, uAspect, uMelt, uFeedback, uFbZoom, uFbRot, uKaleido, uSegments, uSwirl, uSplit, uHue, uGrain, uInvert;
+uniform float uFlood, uNegative, uRing, uKnee;
 varying vec2 vUv;
 ${COMMON}
 
@@ -105,7 +109,7 @@ void main() {
     }
     // The lid: a bright line, and a soft dark one inside it.
     col *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.05, abs(er - uEye.z * 0.93))) * step(er, uEye.z);
-    col += mix(uTint, vec3(1.0), 0.5) * (1.0 - smoothstep(0.0, 0.011, abs(er - uEye.z))) * 1.6;
+    col += mix(uTint, vec3(1.0), 0.5) * (1.0 - smoothstep(0.0, 0.011, abs(er - uEye.z))) * uRing;
   }
 
   // --- drip paint on the glass: thick enamel with a highlight and a shadow under it --------
@@ -143,15 +147,17 @@ void main() {
 
   // --- what is left of the touch: glow, the negative, the flood of light -------------------
   col += vec3(1.0, 0.36, 0.06) * uEl[0] * nearTouch * 0.55;
-  float negative = (1.0 - smoothstep(age * 0.9, age * 0.9 + 0.03, tr)) * uEl[4];
+  float negative = (1.0 - smoothstep(age * 0.9, age * 0.9 + 0.03, tr)) * uEl[4] * uNegative;
   col = mix(col, vec3(1.0) - min(col, 1.0), negative);
-  col += uEl[5] * exp(-tr * 2.2) * 0.4;
+  col += uEl[5] * exp(-tr * 2.2) * uFlood;
   col += vec3(0.5, 1.0, 0.6) * facet * 0.08;
 
   col = hueShift(col, uHue);
   col = mix(col, vec3(1.0) - min(col, 1.0), uInvert);
   col += (hash21(vUv * uRes + fract(uTime) * 91.7) - 0.5) * uGrain * (0.25 + luma(col));
   col *= 1.0 - 0.32 * pow(length((vUv - 0.5) * 1.55), 2.6);
+  // Above the knee a channel rolls off towards white and never reaches it (rollOff, light.ts).
+  if (uKnee > 0.0) col /= 1.0 + max(col - uKnee, 0.0);
   gl_FragColor = vec4(clamp(col, 0.0, 8.0), 1.0);
 }
 `;
@@ -178,6 +184,9 @@ void main() {
   gl_FragColor = vec4(pow(clamp(texture2D(tDiffuse, uAt).rgb, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
 }
 `;
+
+// The light of a still frame in this build, so the first frame is drawn as the rest are.
+const STILL = light({ t: 0, bored: 0, pulse: 0, bass: 0, melt: 0, pale: 0 }, WHITEOUTS);
 
 /** Worlds that fill the eye themselves (they can show another way of seeing); the rest get ink edges. */
 const SEES_ITSELF = [false, true, true, true, false, false];
@@ -243,6 +252,10 @@ class TripPass extends Pass {
         uHue: { value: 0 },
         uGrain: { value: 0.035 },
         uInvert: { value: 0 },
+        uFlood: { value: STILL.flood },
+        uNegative: { value: STILL.negative },
+        uRing: { value: STILL.ring },
+        uKnee: { value: STILL.knee },
       },
     });
     this.copy = new ShaderMaterial({ ...flat, fragmentShader: COPY_FRAG, uniforms: { tDiffuse: { value: null } } });
@@ -385,8 +398,13 @@ export function Post() {
     u.uSplit.value = 0.0025 + S.pulse * 0.012 + S.energy * 0.004 + melt * 0.03 + S.treble * 0.02;
     // A sung note tints everything by where it sits in the octave.
     u.uHue.value = S.hue + Math.sin(S.t * 0.05) * 0.02 + S.bored * Math.sin(S.t * 0.21) * 0.25 + (S.mic > 0.3 ? (S.pitch - 0.5) * 0.3 * S.mic : 0);
-    u.uInvert.value = damp(u.uInvert.value, S.bored > 0.9 ? 0.5 + 0.5 * Math.sin(S.t * 0.6) : 0, 0.8, dt);
-    bloom.intensity = 0.5 + S.pulse * 0.9 + S.bass * 1.2 + melt * 0.8 + S.el[5] * 0.8;
+    const lit = light({ t: S.t, bored: S.bored, pulse: S.pulse, bass: S.bass, melt, pale: S.el[5] }, WHITEOUTS);
+    u.uInvert.value = damp(u.uInvert.value, lit.invert, 0.8, dt);
+    bloom.intensity = lit.bloom;
+    u.uFlood.value = lit.flood;
+    u.uNegative.value = lit.negative;
+    u.uRing.value = lit.ring;
+    u.uKnee.value = lit.knee;
 
     // An eye held open long enough swallows the view: through it is somewhere else.
     if (S.eye > 0.97) {

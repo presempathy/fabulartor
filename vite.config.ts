@@ -2,13 +2,18 @@
 // Copyright 2026 Andrew Briscoe and the fabulartor contributors
 
 import react from "@vitejs/plugin-react";
+import { homedir } from "node:os";
 import { defineConfig, loadEnv } from "vite";
+import { local } from "./local.ts";
 import { page, site } from "./src/site.ts";
 
 export default defineConfig(({ mode }) => {
   // The site's own settings (src/site.ts), checked here so a bad one stops the build.
   const own = site(loadEnv(mode, import.meta.dirname, "VITE_SITE_"));
+  // What this machine adds for that site (local.ts), checked the same way.
+  const mine = local(homedir(), own.key);
   return {
+    define: { "import.meta.env.WHITEOUTS": JSON.stringify(mine.whiteouts ? "on" : "off") },
     root: import.meta.dirname,
     base: "./",
     plugins: [react(), { name: "site", transformIndexHtml: { order: "pre", handler: (html: string) => page(html, own) } }],

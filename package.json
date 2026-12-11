@@ -6,11 +6,11 @@
   "type": "module",
   "packageManager": "bun@1.4.2",
   "scripts": {
-    "dev": "vite",
+    "dev": "bun --bun vite",
     "art": "bun scripts/art.mjs",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && bun --bun vite build",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "bun --bun vite preview"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",

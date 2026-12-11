@@ -6,6 +6,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { godel } from "./godel";
+import { wordElements, WHITEOUTS } from "./light";
 import { paint } from "./paint";
 import { SITE } from "./site";
 import { askShift, emit, on, S, WORLD_NAMES } from "./state";
@@ -29,7 +30,7 @@ export function answerWord(word: string): void {
     emit("next", 0);
   } else if (word === SITE.word) {
     for (const letter of SITE.letters) paint.glyph(letter);
-    S.el.fill(1);
+    for (const i of wordElements(WHITEOUTS)) S.el[i] = 1;
   } else if (word === "love") {
     paint.glyph("♥");
     S.el[0] = S.el[5] = 1;

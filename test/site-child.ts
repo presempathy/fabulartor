@@ -6,8 +6,8 @@
 // given). Loads the modules that use the settings the way the page does, with the browser's
 // storage and events stood in for, types the letters given as its first argument, and prints what
 // was touched as one line of JSON. Its second argument says how the site's server answers for its
-// art: `index` (the default) with a set of the site's own for every file, `404` with that for
-// every file, and `files404` with the set's index but 404 for each file the index names.
+// art: `index` (the default) with a set of the site's own for every file, `404` with status 404
+// for every request, and `files404` with the set's index but 404 for each file the index names.
 const art = process.argv[3] ?? "index";
 const touched = new Set<string>();
 const handlers = new Map<string, (event: object) => void>();
@@ -62,7 +62,7 @@ Object.assign(globalThis, {
 
 const { godel } = await import("../src/godel.ts");
 const { ART_FROM, bank } = await import("../src/art.ts");
-const { on } = await import("../src/state.ts");
+const { on, S } = await import("../src/state.ts");
 const { attachInputs } = await import("../src/inputs.ts");
 
 const { createElement } = await import("react");
@@ -122,4 +122,4 @@ const hud = {
 // Where the site's art does not come (no index, or none of its files), what loading it says: the
 // reason the page gives on its veil.
 const load = art !== "index" && ART_FROM !== "generated" ? await bank.load(() => {}).then(() => "loaded", (error: Error) => error.message) : "";
-console.log(JSON.stringify({ touched: [...touched].sort(), from: ART_FROM, load, words, painted, hud }));
+console.log(JSON.stringify({ touched: [...touched].sort(), from: ART_FROM, load, words, painted, el: Array.from(S.el), hud }));

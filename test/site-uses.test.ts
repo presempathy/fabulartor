@@ -7,7 +7,7 @@
 // (site-child.ts), or a real build, with the settings in the environment.
 import { expect, test } from "bun:test";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -23,7 +23,9 @@ const HARBOUR = {
 
 /** This process's environment without any site settings of its own, and `settings`. */
 function env(settings: Record<string, string>): Record<string, string> {
-  const own = Object.entries(process.env).filter(([name]) => !name.startsWith("VITE_SITE_"));
+  // WHITEOUTS is what a build defines from the machine's file (vite.config.ts); under Bun the
+  // page's modules read it from the environment, so a child here is given it or goes without.
+  const own = Object.entries(process.env).filter(([name]) => !name.startsWith("VITE_SITE_") && name !== "WHITEOUTS");
   return { ...(Object.fromEntries(own) as Record<string, string>), ...settings };
 }
 
@@ -36,6 +38,8 @@ type Seen = {
   load: string;
   words: string[];
   painted: string[];
+  /** Each element's level once the keys are typed (state.ts's ELEMENTS, in order). */
+  el: number[];
   hud: {
     name: string;
     tagline: string;
@@ -61,6 +65,8 @@ test("a site's key names what it keeps in the browser; its name, tagline and wor
   expect(seen.touched).toEqual(["indexedDB harbour-prints", "localStorage harbour-prints.godel"]);
   expect(seen.words).toEqual(["harbour", "help"]);
   expect(seen.painted).toEqual(["H", "b", "R"]);
+  // Without whiteouts the word sets fire, earth, water and air, not void and light.
+  expect(seen.el).toEqual([1, 1, 1, 1, 0, 0]);
   expect(seen.hud).toEqual({
     name: "Harbour Prints",
     tagline: "ink on the tide",
@@ -95,12 +101,19 @@ test("with made-up art on, the default, a site whose own art does not come shows
   expect(page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off" }, "", "404").from).toBe("generated");
 }, 60_000);
 
+test("built with whiteouts, the site's word sets every element", () => {
+  expect(page({ ...HARBOUR, WHITEOUTS: "on" }, "harbour").el).toEqual([1, 1, 1, 1, 1, 1]);
+}, 60_000);
+
 test("a build carries the settings to the page and its script, and a bad setting stops it", () => {
   const out = mkdtempSync(join(tmpdir(), "fabulartor-site-"));
+  // A home of its own, so this machine's ~/.config/fabulartor (local.ts) has no say.
+  const home = mkdtempSync(join(tmpdir(), "fabulartor-home-"));
   const build = (settings: Record<string, string>) => {
-    const options = { root, mode: "production", publicDir: false, logLevel: "silent", build: { outDir: out, emptyOutDir: true } };
+    // Unminified, so the page's own calls can be read in the script; minifying only renames them.
+    const options = { root, mode: "production", publicDir: false, logLevel: "silent", build: { outDir: out, emptyOutDir: true, minify: false } };
     const script = `const { build } = await import("vite"); await build(${JSON.stringify(options)});`;
-    return spawnSync(process.execPath, ["-e", script], { cwd: root, env: env(settings), encoding: "utf8", timeout: 120_000 });
+    return spawnSync(process.execPath, ["-e", script], { cwd: root, env: { ...env(settings), HOME: home }, encoding: "utf8", timeout: 120_000 });
   };
   try {
     const good = build(HARBOUR);
@@ -115,13 +128,38 @@ test("a build carries the settings to the page and its script, and a bad setting
       .map((file) => readFileSync(join(out, "assets", file), "utf8"))
       .join("\n");
     expect(script).toContain("harbour-prints");
+    // With no file of the machine's for this site, the page is built without whiteouts: what the
+    // built script passes as `whiteouts` to every call of light() and wordElements() (src/light.ts).
+    const whiteouts = () => {
+      const built = readdirSync(join(out, "assets")).filter((file) => file.endsWith(".js"));
+      const text = built.map((file) => readFileSync(join(out, "assets", file), "utf8")).join("\n");
+      const given = [...text.matchAll(/\b(light|wordElements)\((?:\{[^}]*\},\s*)?(true|false)\)/g)];
+      return [...new Set(given.map(([, call, value]) => `${call} ${value}`))].sort();
+    };
+    expect(whiteouts()).toEqual(["light false", "wordElements false"]);
 
     const bad = build({ ...HARBOUR, VITE_SITE_WORD: "help" });
     expect(bad.error).toBeUndefined();
     expect(bad.signal).toBeNull();
     expect(bad.status).not.toBe(0);
     expect(bad.stderr).toContain("VITE_SITE_WORD");
+
+    // The machine's file for the site whose key names its folder turns whiteouts on...
+    const local = join(home, ".config", "fabulartor", "harbour-prints", "config.toml");
+    mkdirSync(join(local, ".."), { recursive: true });
+    writeFileSync(local, "whiteouts = true\n");
+    const on = build(HARBOUR);
+    if (on.status !== 0) throw new Error(`the build did not finish: ${why(on)}`);
+    expect(whiteouts()).toEqual(["light true", "wordElements true"]);
+    // ...and one the build cannot use stops it, naming the file.
+    writeFileSync(local, 'whiteouts = "yes"\n');
+    const unusable = build(HARBOUR);
+    expect(unusable.error).toBeUndefined();
+    expect(unusable.status).not.toBe(0);
+    expect(unusable.stderr).toContain(local);
   } finally {
     rmSync(out, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
   }
-}, 240_000);
+  // Four builds, each bounded at two minutes.
+}, 600_000);

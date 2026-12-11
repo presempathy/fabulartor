@@ -8,7 +8,7 @@ Line numbers are those of `main` at `dcf03c5c` (fabulartor #3, `feat/site-settin
 1. **`VITE_SITE_MADE_UP`** (`on` unless `off`). Off: a site whose own art is missing or slow
    shows that it did not load, never made-up paintings.
 2. **No whiteouts by default, in either mode.** A site turns them back on with
-   `whiteouts = true` in a local file, `~/.config/fabulator/<project>/config.toml`.
+   `whiteouts = true` in a local file, `~/.config/fabulartor/<project>/config.toml`.
 3. **`VITE_SITE_MODE`** (`wild` unless `clear`). Clear: the art recognizable (traced, zoomed
    into, shown whole), surroundings as psychedelic but less confusing, and an autopilot that
    takes over when the visitor is idle. Wild is today's engine, less its whiteouts (step 2).
@@ -67,7 +67,7 @@ What changes by default, in both modes (`whiteouts = true` puts back today's num
 The local file (Andrew, 2026-12-09):
 
 ```toml
-# ~/.config/fabulator/<project>/config.toml
+# ~/.config/fabulartor/<project>/config.toml
 whiteouts = true   # unset or false: no whiteouts
 ```
 
@@ -79,9 +79,9 @@ whiteouts = true   # unset or false: no whiteouts
   build` runs Vite under Node (its `#!/usr/bin/env node`), so `build` becomes `bun --bun vite
   build`; the tests already run Vite's JS API under Bun. If Vite fails under Bun, a small TOML
   package is the fallback, and it needs Andrew's yes.
-- To confirm with Andrew when this step starts: `<project>` read as the site's key
-  (`VITE_SITE_KEY`, `fabulartor` when unset); the folder spelled `fabulator` as he typed it,
-  though the engine is `fabulartor`.
+- Settled with Andrew when this step started (2026-12-10): `<project>` is the site's key
+  (`VITE_SITE_KEY`, `fabulartor` when unset), and the folder is spelled like the engine,
+  `fabulartor`, not `fabulator` as first typed.
 - Tests: in a child build with `HOME` set to a scratch folder, no file gives whiteouts off,
   `whiteouts = true` gives them on, and `whiteouts = "yes"` stops the build naming the file.
 
