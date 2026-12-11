@@ -271,7 +271,7 @@ export function Fourth() {
       S.pulse = 1;
     });
     const offTap = on("tap", () => {
-      if (probe.pointer > PROBE_FAR - 1) return;
+      if (!probe.touched) return;
       // The touch lands on a body: it rings from there, and its kind take another painting.
       const dir = new Vector3(S.pointer.x * S.aspect, S.pointer.y, u.uFocal.value).applyMatrix3(u.uCam.value as Matrix3).normalize();
       const at = (u.uRipple.value as Vector3).copy(flight.pos).addScaledVector(dir, probe.pointer);

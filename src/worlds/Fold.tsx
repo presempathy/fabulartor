@@ -97,6 +97,16 @@ void main() {
   vec3 lines = vec3(0.0);
   vec3 heat = hueShift(vec3(1.0, 0.25, 0.1), used / ${steps}.0 * 0.9 + uTime * 0.02) * (0.25 + used / ${steps}.0);
 
+  // The paintings' level of detail, worked out here, where every pixel of a quad still runs:
+  // the samples below are inside the hit branch, where derivatives are not defined. The walls'
+  // comes from how wide a pixel is at the distance hit; the bubbles' from how fast the folded
+  // point moves across the screen.
+  float size = float(textureSize(uColor, 0).x);
+  float pixelWide = t * 2.0 * abs(dFdy(uv.y)) / uFocal;
+  float lodWall = log2(max(pixelWide / (2.0 * dot(uCell, vec3(1.0 / 3.0))) * size, 1.0));
+  vec2 fineAt = pf.xz * 0.5 + 0.5;
+  float lodFine = log2(max(max(length(dFdx(fineAt)), length(dFdy(fineAt))) * size, 1.0));
+
   if (hit) {
     vec3 P = uCamPos + rd * t;
     float e = max(t * 0.0012, 2e-6);
@@ -112,12 +122,12 @@ void main() {
     vec3 q = P / (2.0 * uCell) + 0.5;
     vec3 w = pow(abs(N), vec3(7.0));
     w /= w.x + w.y + w.z;
-    vec3 art = texture(uColor, vec3(q.zy, layer)).rgb * w.x
-             + texture(uColor, vec3(q.xz, mod(layer + 17.0, ${N_COLOR}.0))).rgb * w.y
-             + texture(uColor, vec3(q.xy, mod(layer + 41.0, ${N_COLOR}.0))).rgb * w.z;
+    vec3 art = textureLod(uColor, vec3(q.zy, layer), lodWall).rgb * w.x
+             + textureLod(uColor, vec3(q.xz, mod(layer + 17.0, ${N_COLOR}.0)), lodWall).rgb * w.y
+             + textureLod(uColor, vec3(q.xy, mod(layer + 41.0, ${N_COLOR}.0)), lodWall).rgb * w.z;
     // The same idea in folded space: the painting repeats on every bubble at every size.
     // pf is the point in folded space, mostly within -1..1; past that it mirrors as q does.
-    vec3 fine = texture(uColor, vec3(pf.xz * 0.5 + 0.5, mod(layer + 7.0, ${N_COLOR}.0))).rgb;
+    vec3 fine = textureLod(uColor, vec3(fineAt, mod(layer + 7.0, ${N_COLOR}.0)), lodFine).rgb;
     float close = (1.0 - smoothstep(range * 0.05, range * 0.5, t));
     art = mix(art, art * (0.35 + 1.5 * fine), 0.45 * close + 0.2);
 
@@ -233,6 +243,8 @@ export function Fold() {
     const offTap = on("tap", () => {
       // The touch lands in the world: the ring starts there.
       const u = material.uniforms;
+      // A touch that meets nothing (no answer yet, or the miss the probe reports as far) starts no ring.
+      if (!probe.touched) return;
       const reach = Math.min(probe.pointer, 20);
       const dir = new Vector3(S.pointer.x * S.aspect, S.pointer.y, u.uFocal.value).applyMatrix3(u.uCam.value as Matrix3).normalize();
       (u.uRipple.value as Vector3).copy(flight.pos).addScaledVector(dir, reach);

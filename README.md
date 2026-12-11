@@ -56,20 +56,30 @@ just art ~/pictures/some-artist --credit "Some Artist" --credit-url https://exam
 
 Every picture under the folder is a colour piece, except those in a top-level `ink/` folder,
 which are line drawings (the guides, the ink in the fluid, the lines way of seeing). With no
-`ink/` folder, every colour piece also gives a line drawing of itself. The build needs
-ImageMagick 7 (`magick`), is incremental (`--force` rebuilds everything), and writes:
+`ink/` folder, every colour piece also gives a line drawing of itself. What is see-through in
+a picture counts as paper when its lines are taken. The build needs
+ImageMagick 7 (`magick`) and is incremental: a full picture already made is used again when it
+is as new as its source and was made the way one is made now (`--force` makes every one
+again). It writes:
 
 | Output | What it is |
 |---|---|
-| `public/art/full/` | One full picture per piece, at most 1400 pixels on its longest side, with metadata stripped. |
-| `public/art/color-*.webp`, `ink-*.webp` | 256-pixel square tiles packed eight by eight; the page stacks them into array textures. |
-| `public/art/volume.webp` | Up to 64 of the most colourful pieces in order of hue: the slices of a 3D texture. |
-| `public/art/index.json` | The index the page reads: each piece's aspect, five colours and mean colour, and the credit. |
+| `public/art/set-*/full/` | One full picture per piece, at most 1400 pixels on its longest side, with metadata stripped. |
+| `public/art/set-*/color-*.webp`, `ink-*.webp` | 256-pixel square tiles, eight to a row and up to eight rows to a file (a file has only the rows its tiles fill); the page stacks them into array textures. |
+| `public/art/set-*/volume.webp` | Up to 64 of the most colourful pieces in order of hue: the slices of a 3D texture. |
+| `public/art/index.json` | The index the page reads: each piece's aspect, five colours and mean colour, the credit, which `set-*` folder holds the files, and the recipe its full pictures were made by. |
 
 Pieces are named by a hash of their path in the folder, so no file name reaches the site. A
 set holds at most 256 colour and 256 ink pieces (the least a WebGL 2 array texture is promised
-to hold), and a bigger folder is refused rather than cut short. `public/art/` is not
-committed: the art belongs to whoever made it, not to this repository.
+to hold), and a bigger folder is refused rather than cut short. Each run makes a new
+`set-*` folder and switches to it by replacing `index.json` in one rename, so until the switch
+a page sees the last set whole, and a run that fails leaves it as it was. Older sets are
+deleted straight after the switch: a page that read the previous index and is still fetching
+its files then can miss some, and gets the new set on a reload. One build at a time works on
+`public/art/` (it holds `public/art/.lock` while it runs); a second says so and stops, and a
+lock left by a build that was killed is taken over. A build whose lock is gone or another's
+when it comes to publish publishes nothing.
+`public/art/` is not committed: the art belongs to whoever made it, not to this repository.
 
 ### Pictures a visitor adds
 
@@ -97,7 +107,7 @@ the variable, on a value the page cannot use.
 | `VITE_SITE_WORD` | `fabulous` | The word that, typed, writes the site's letters on the glass. 2 to 24 letters a to z, neither holding nor part of a word the page already knows (`zoom back camera`, `love`, `pollock`, `help`, `godel`), since typing one would set off the other. |
 | `VITE_SITE_LETTERS` | `FAB` | What that word writes. At most 12 characters. |
 | `VITE_SITE_YOUR_ART` | `on` | `off` takes away dropping pictures (a dropped file is refused, and the browser does not leave the page to open it), the **your art** button, the hint about dropping and the sheet's line about it, and shows the site's own art even in a browser that kept a visitor's pictures before. |
-| `VITE_SITE_MADE_UP` | `on` | `off` never shows made-up pictures. When the request for the site's index (`public/art/index.json`) fails (any answer but a success, or no connection) or gets no answer within ten seconds, or the index is not JSON or lacks a colour piece or a drawing, the page says "The art did not load (this site's art is missing). Reload to try again." instead. When the index loads but a file it names does not, the page gives that load's own reason, as it does with the setting on (each file gives up after thirty seconds; the whole load after two minutes, with "the art took too long to load"). A visitor's own pictures, where `VITE_SITE_YOUR_ART` takes them, still come first. |
+| `VITE_SITE_MADE_UP` | `on` | `off` never shows made-up pictures. When the request for the site's index (`public/art/index.json`) fails (any answer but a success, or no connection) or gets no answer within ten seconds, or the index is not JSON or lacks a colour piece or a drawing, the page says "The art did not load (this site's art is missing). Reload to try again." instead. When the index loads but a file it names does not, the page gives that load's own reason, as it does with the setting on (each file's download gives up after thirty seconds; the whole load, decoding included, after two minutes, with "the art took too long to load"). A visitor's own pictures, where `VITE_SITE_YOUR_ART` takes them, still come first. |
 
 ```bash
 VITE_SITE_NAME="Harbour Prints" VITE_SITE_KEY=harbour-prints VITE_SITE_YOUR_ART=off \
@@ -124,10 +134,11 @@ repository, named by the site's key (`VITE_SITE_KEY`, `fabulartor` unset):
 whiteouts = true   # unset or false: no frame washes out to white
 ```
 
-`local.ts` reads it when the site is built (Vite runs under Bun for this, `bun --bun vite`, so
-`just build` and `just dev` do), so a build on a machine without the file gets the default. A
-file that is not TOML, a key other than `whiteouts`, or a value that is not `true` or `false`
-stops the build, naming the file.
+`local.ts` reads it whenever Vite starts (under Bun, `bun --bun vite`): `just build` and
+`just dev` do, and so does `bun run preview`, which serves what was built and changes nothing
+in it. On a machine without the file all three get the default. A file that is not TOML, a key
+other than `whiteouts`, or a value that is not `true` or `false` stops all three, naming the
+file.
 
 ## The worlds
 
@@ -147,7 +158,7 @@ Each file starts with what the world is and what each input does in it.
 | Sense | Effect |
 |---|---|
 | Move the pointer | Steers. Paints on the glass with the colour it is over. |
-| Wheel, pinch, arrow keys | Fly forward and back; shift is faster. In the fractal worlds speed is measured against the room there is, so you can fall into detail without end. |
+| Wheel, a pinch on a touch screen, arrow keys | Fly forward and back; shift is faster. In the fractal worlds speed is measured against the room there is, so you can fall into detail without end. A pinch on a trackpad, like Ctrl or Cmd with the wheel, zooms the page as it does any page, and over the buttons or the open sheet the wheel scrolls those and does not fly. |
 | Tap | The colour touched is read back from the picture and taken as an element (fire, earth, water, air, the dark, the pale). Each spreads from the touch in its own way, on the glass and in the world, and sounds its own note. |
 | Rest the pointer | An eye opens there and shows the place another way. |
 | Press and hold on one spot | The eye opens all the way and you fall through it to another world. |
@@ -195,8 +206,11 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 - The site's art in Telpher's lake (through hesellsheshells), uploads by signed-in people
   decided by pawthentik, and hosting on Telpher's server: planned in `docs/brief.md` (ask 2),
   not built.
-- Not yet run on a real phone; the raymarched worlds are the ones to watch there. The
-  microphone, tilt and sound paths are not exercised by an automated check.
+- Not yet run on a real phone; the raymarched worlds are the ones to watch there. Checked
+  against stand-ins, and not against a real device: asking for the tilt sensors and listening
+  to those allowed, what counts as a tap, what the wheel and the Tab, Space and Enter keys do,
+  the microphone's start and stop, and the sound's drone. What a tilt or a shake then does is
+  not checked at all.
 - `just test` covers the frame-rate watch, the site's settings (checked, and reaching what the
   page keeps, the word it knows, the art it falls back to and the built page), how bright a frame
   may get with whiteouts and without, the machine's own file, and the folder build (which

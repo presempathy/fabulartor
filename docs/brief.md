@@ -37,7 +37,9 @@ paths or hosts.
   256 ink pictures (the layers WebGL 2 promises an array texture) is refused, not cut short.
   Names that start with `.` (hidden files and folders) are not pictures and are skipped. A
   top-level `ink/` folder holds line drawings, and without one every piece also gives a line
-  drawing of itself. Crops are made before the pictures go in.
+  drawing of itself. A folder with no pictures is refused ("no pictures here"), and so is one
+  with only line drawings ("only line drawings (ink/): a set needs at least one colour picture
+  outside ink/"). Crops are made before the pictures go in.
 - **No file name reaches the site.** Built pieces are named by a hash of their path; a
   visitor's by their order.
 - **The deploy script was not carried over.** It named one private host and folder. How

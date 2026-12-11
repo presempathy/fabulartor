@@ -41,12 +41,24 @@ export class RayProbe {
   here = PROBE_FAR;
   /** True once at least one answer has come back. */
   ready = false;
-  private target = new WebGLRenderTarget(4, 1, { depthBuffer: false, stencilBuffer: false });
+  /**
+   * True when the pointer's ray met something: a ray that meets nothing is answered with the far
+   * distance, as near as four bytes hold it, and so is every ray before the first answer.
+   */
+  get touched(): boolean {
+    return this.pointer < PROBE_FAR * 0.99;
+  }
+  private target = RayProbe.makeTarget();
   /** The question in flight: its number and when it was asked. Only its answer is taken. */
   private asked = 0;
   private askedAt = -Infinity;
   private busy = false;
   private failed = false;
+  private disposed = false;
+
+  private static makeTarget(): WebGLRenderTarget {
+    return new WebGLRenderTarget(4, 1, { depthBuffer: false, stencilBuffer: false });
+  }
 
   private unpack(b: Uint8Array, i: number): number {
     const o = i * 4;
@@ -56,11 +68,18 @@ export class RayProbe {
   /**
    * Ask now, unless the last answer is still on its way. Call before the frame is drawn. An
    * answer that has not come in a second is given up on, so a read that never settles cannot
-   * stop the questions; it is ignored if it comes after all.
+   * stop the questions: its target is let go and a new one drawn into (a target is never drawn
+   * into while it is being read), and the answer is ignored if it comes after all.
    */
   ask(gl: WebGLRenderer, material: ShaderMaterial): void {
+    if (this.disposed) return;
     const now = performance.now();
-    if (this.busy && now - this.askedAt < 1000) return;
+    if (this.busy) {
+      if (now - this.askedAt < 1000) return;
+      this.target.dispose();
+      this.target = RayProbe.makeTarget();
+      this.busy = false;
+    }
     if (!quad) {
       quad = new Mesh(triangle(), material);
       quad.frustumCulled = false;
@@ -83,14 +102,17 @@ export class RayProbe {
     this.askedAt = now;
     gl.readRenderTargetPixelsAsync(this.target, 0, 0, 4, 1, bytes)
       .then(() => {
-        if (asked !== this.asked) return;
+        if (this.disposed || asked !== this.asked) return;
         this.pointer = this.unpack(bytes, 0);
         this.ahead = this.unpack(bytes, 1);
         this.here = this.unpack(bytes, 2);
         this.ready = true;
       })
-      // A lost context, say: the old answers stand, and it is said once.
+      // A lost context, say: the old answers stand, and it is said once. A read this probe let
+      // go of itself (given up on after a second, or disposed) fails because its target went,
+      // which is no news.
       .catch((error: unknown) => {
+        if (this.disposed || asked !== this.asked) return;
         if (!this.failed) console.warn("fabulartor: a world's distances could not be read back", error);
         this.failed = true;
       })
@@ -99,7 +121,9 @@ export class RayProbe {
       });
   }
 
+  /** Let go of the target; an answer still on its way is then ignored. */
   dispose(): void {
+    this.disposed = true;
     this.target.dispose();
   }
 }

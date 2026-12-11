@@ -15,6 +15,8 @@ export class Slot {
   aspect = 1;
   /** True once the picture itself (not its average colour) is showing. */
   ready = false;
+  /** True when the picture wanted will not come: its average colour is showing instead. */
+  missing = false;
   private wanted = -1;
 
   constructor(piece: number) {
@@ -25,18 +27,24 @@ export class Slot {
   /**
    * Show what `other` shows, as if it had been asked for here: a picture still on its way to
    * this slot is no longer wanted. The texture stays the bank's (which frees it only once it is
-   * among the least recently wanted, and three uploads a freed texture again if it is drawn).
+   * among the least recently wanted, and Three.js uploads a freed texture again if it is drawn).
    */
   take(other: Slot): void {
     this.uniform.value = other.uniform.value;
     this.piece = this.wanted = other.piece;
     this.aspect = other.aspect;
     this.ready = other.ready;
+    this.missing = other.missing;
+    // Asked for here too, so a picture `other` was still waiting for comes to this slot as well.
+    // One known not to come is not asked for again here: this slot says so at once, as `other`
+    // does, and a world waiting on it moves on.
+    if (other.piece >= 0 && !other.missing) this.set(other.piece);
   }
 
   set(piece: number): void {
     const i = wrapColor(piece);
     this.wanted = i;
+    this.missing = false;
     if (i !== this.piece) this.ready = false;
     if (this.piece < 0) {
       this.piece = i;
@@ -44,10 +52,12 @@ export class Slot {
     }
     bank.hero(i, (texture) => {
       if (this.wanted !== i) return; // asked for another piece in the meantime
-      this.uniform.value = texture;
+      this.uniform.value = texture ?? bank.blank(i);
       this.piece = i;
       this.aspect = ART.color[i].a;
-      this.ready = true;
+      // Null and undefined alike mean no picture, as they do for the blank just above.
+      this.ready = texture != null;
+      this.missing = texture == null;
     });
   }
 }

@@ -26,11 +26,10 @@ import {
   RGBAFormat,
   SRGBColorSpace,
   Texture,
-  TextureLoader,
   UnsignedByteType,
 } from "three";
 import { generated } from "./generate";
-import { yours, type ArtIndex, type ArtSet } from "./ingest";
+import { headerSize, yours, type ArtIndex, type ArtSet } from "./ingest";
 import { SITE } from "./site";
 import { S } from "./state";
 
@@ -83,40 +82,91 @@ function missing(): ArtSet {
   };
 }
 
+/** The pictures made up here, which every world must be able to draw from. */
+async function madeUp(): Promise<ArtSet> {
+  const set = await generated();
+  if (!usable(set.index)) throw new Error("the made-up art has no pieces");
+  return set;
+}
+
 // A site that does not take visitors' pictures shows its own, whatever a browser kept before.
 // One that makes none up says its own did not come rather than show pictures that are not its.
-const SET: ArtSet = (SITE.yourArt ? await kept() : null) ?? (await built()) ?? (SITE.madeUp ? await generated() : missing());
+const SET: ArtSet = (SITE.yourArt ? await kept() : null) ?? (await built()) ?? (SITE.madeUp ? await madeUp() : missing());
 
 export const ART = SET.index;
 /** Where the art on show came from: "yours", "built", "generated" or "missing". */
 export const ART_FROM = SET.from;
 
 export const N_COLOR = ART.color.length;
+/**
+ * Where the full pictures are: the folder of the set the index names (`set-<stamp>/full/`, as
+ * scripts/art.mjs writes it), or `full/` for an index with none. Any other value is not used,
+ * and the pieces keep their blanks.
+ */
+const FULL_DIR = ART.full === undefined ? "full/" : /^(set-[a-z0-9]{1,20}\/)?full\/$/.test(ART.full) ? ART.full : null;
 export const N_INK = ART.ink.length;
 
 /** The largest atlas or volume file read, and the widest and tallest one decoded. */
 const MAX_FILE = 64 * 1024 * 1024;
 const MAX_SIDE = 8192;
 
-/** An atlas or the volume as pixels, `scale` times its size. */
-async function pixels(file: string, scale = 1): Promise<ImageData> {
+/**
+ * A file of the set as a decoded picture. Its download is given thirty seconds; reading its
+ * header and decoding it, which follow, have no limit of their own. Refused past MAX_FILE
+ * bytes: unread when the server says it is longer, otherwise part way through the read. Refused
+ * past MAX_SIDE pixels a side: before it is decoded when its header gives its size (PNG, JPEG,
+ * GIF and WebP, which is every kind a set is built from), otherwise once decoded, the decoded
+ * picture being let go at once. `flip` turns it upside down, the way a texture made from it
+ * wants it.
+ */
+async function picture(file: string, flip = false): Promise<ImageBitmap> {
   const response = await fetch(SET.url(file), { signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`${file}: ${response.status}`);
-  const blob = await response.blob();
-  if (blob.size > MAX_FILE) throw new Error(`${file}: ${blob.size} bytes is more than an atlas holds`);
-  const bitmap = await createImageBitmap(blob);
+  if (!response.body) throw new Error(`${file}: no body`);
+  if (Number(response.headers.get("content-length")) > MAX_FILE) {
+    // Said to be too long: given up on rather than left for the browser to read.
+    await response.body.cancel().catch(() => undefined);
+    throw new Error(`${file}: more than ${MAX_FILE} bytes`);
+  }
+  const reader = response.body.getReader();
+  const parts: BlobPart[] = [];
+  let read = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    read += value.byteLength;
+    if (read > MAX_FILE) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error(`${file}: more than ${MAX_FILE} bytes`);
+    }
+    parts.push(value as Uint8Array<ArrayBuffer>);
+  }
+  const blob = new Blob(parts);
+  const large = (width: number, height: number) => new Error(`${file}: ${width} x ${height} is larger than this page reads`);
+  const [width, height] = (await headerSize(blob)) ?? [0, 0];
+  if (width > MAX_SIDE || height > MAX_SIDE) throw large(width, height);
+  const bitmap = await createImageBitmap(blob, flip ? { imageOrientation: "flipY" } : {});
   if (bitmap.width > MAX_SIDE || bitmap.height > MAX_SIDE) {
     bitmap.close();
-    throw new Error(`${file}: ${bitmap.width} x ${bitmap.height} is larger than an atlas`);
+    throw large(bitmap.width, bitmap.height);
   }
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("no 2D canvas");
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return bitmap;
+}
+
+/** An atlas or the volume as pixels, `scale` times its size. */
+async function pixels(file: string, scale = 1): Promise<ImageData> {
+  const bitmap = await picture(file);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("no 2D canvas");
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  } finally {
+    bitmap.close();
+  }
 }
 
 /** Copy the tiles of some atlases into one stack, bottom row first (the way textures want it). */
@@ -151,7 +201,6 @@ class Bank {
   ink!: DataArrayTexture;
   volume!: Data3DTexture;
   private heroes = new Map<number, { texture: Texture; ready: boolean; used: number }>();
-  private loader = new TextureLoader();
   private blanks = new Map<number, DataTexture>();
 
   async load(onProgress: (p: number) => void): Promise<void> {
@@ -162,9 +211,15 @@ class Bank {
     const step = () => onProgress(++done / steps);
 
     // The index says how large everything is; check it before any memory is set aside for it.
+    // A tile is halved on a phone, so it must be even; a stack holds 1 to 256 layers (what WebGL
+    // 2 promises an array texture); every atlas is named by a string.
     const { size, depth, file } = ART.volume ?? {};
     const whole = (n: unknown, lo: number, hi: number): n is number => Number.isInteger(n) && (n as number) >= lo && (n as number) <= hi;
-    if (!whole(ART.tile, 16, 1024) || !whole(ART.grid, 1, 16) || !whole(size, 8, 512) || !whole(depth, 1, 64) || typeof file !== "string") {
+    const names = (list: unknown) => Array.isArray(list) && list.length > 0 && list.every((f) => typeof f === "string");
+    if (
+      !whole(ART.tile, 16, 1024) || ART.tile % 2 !== 0 || !whole(ART.grid, 1, 16) || !whole(size, 8, 512) || !whole(depth, 1, 64) ||
+      typeof file !== "string" || !whole(N_COLOR, 1, 256) || !whole(N_INK, 1, 256) || !names(ART.atlasColor) || !names(ART.atlasInk)
+    ) {
       throw new Error("the art index gives sizes this page cannot use");
     }
 
@@ -224,54 +279,71 @@ class Bank {
   }
 
   /**
-   * The full picture of colour piece `i`. Calls `onReady` once it can be shown; until then (and
-   * for good, if it cannot be loaded) the caller shows `blank(i)`.
+   * The full picture of colour piece `i`. Calls `onReady` with it once it can be shown, or with
+   * null once it will not come (it could not be loaded, or was let go first); until then, and
+   * for good after a null, the caller shows `blank(i)`.
    */
-  hero(i: number, onReady?: (texture: Texture) => void): Texture {
+  hero(i: number, onReady?: (texture: Texture | null) => void): Texture {
     const hit = this.heroes.get(i);
     if (hit) {
       hit.used = performance.now();
-      if (hit.ready) onReady?.(hit.texture);
-      else if (onReady) this.waiting.push([i, onReady]);
+      if (!onReady) return hit.texture;
+      if (hit.ready) tell([[i, onReady]], hit.texture);
+      else this.waiting.push([i, onReady]);
       return hit.texture;
     }
     // A piece's id is a name the index gives it: letters and digits only, so it stays one file
     // under full/ whatever the index says. A piece with any other id keeps its blank.
     const id = ART.color[i]?.id;
-    if (typeof id !== "string" || !/^[a-z0-9]{1,40}$/i.test(id)) return this.blank(i);
-    const url = SET.url(`full/${id}.webp`);
-    const entry = { texture: null as unknown as Texture, ready: false, used: performance.now() };
+    if (typeof id !== "string" || !/^[a-z0-9]{1,40}$/i.test(id) || !FULL_DIR) {
+      if (onReady) tell([[i, onReady]], null);
+      return this.blank(i);
+    }
+    const texture = new Texture();
+    const entry = { texture, ready: false, used: performance.now() };
     // Only the entry still kept for `i` may answer: one trimmed while it loaded is let go.
     const current = () => this.heroes.get(i) === entry;
-    const settle = (texture: Texture | null) => {
+    const settle = (bitmap: ImageBitmap | null) => {
+      // Let go while it loaded (trim): everyone who asked was told then that it would not come,
+      // so nothing draws it. Its texture is freed here, the one place that frees one before it
+      // was shown, and so is the picture decoded for it, which nothing else would let go.
       if (!current()) {
-        texture?.dispose();
+        bitmap?.close();
+        texture.dispose();
         return;
       }
       const mine = this.waiting.filter(([k]) => k === i);
       this.waiting = this.waiting.filter(([k]) => k !== i);
-      if (!texture) {
-        // Not loaded: forget it, so a later ask tries again, and leave the blank on show.
+      if (!bitmap) {
+        // Not loaded: forget it, so a later ask tries again, and tell whoever waited.
         this.heroes.delete(i);
-        entry.texture.dispose();
+        texture.dispose();
+        tell(mine, null);
         return;
       }
-      entry.ready = true;
+      texture.image = bitmap;
       texture.needsUpdate = true;
-      for (const [, fn] of mine) fn(texture);
+      entry.ready = true;
+      tell(mine, texture);
     };
-    entry.texture = this.loader.load(url, settle, undefined, () => settle(null));
-    entry.texture.colorSpace = SRGBColorSpace;
-    entry.texture.wrapS = ClampToEdgeWrapping;
-    entry.texture.wrapT = ClampToEdgeWrapping;
-    entry.texture.anisotropy = 4;
+    texture.colorSpace = SRGBColorSpace;
+    texture.wrapS = ClampToEdgeWrapping;
+    texture.wrapT = ClampToEdgeWrapping;
+    texture.anisotropy = 4;
+    // Read like an atlas (thirty seconds for the download, size-capped), already turned the way a texture
+    // wants it, since a bitmap ignores flipY.
+    texture.flipY = false;
+    picture(`${FULL_DIR}${id}.webp`, true).then(settle, (error) => {
+      console.warn("fabulartor: a full picture did not load", error); // the blank's cause, for whoever looks
+      settle(null);
+    });
     this.heroes.set(i, entry);
     if (onReady) this.waiting.push([i, onReady]);
     this.trim();
     return entry.texture;
   }
 
-  private waiting: [number, (texture: Texture) => void][] = [];
+  private waiting: [number, (texture: Texture | null) => void][] = [];
 
   /** Keep the 14 most recently wanted pictures on the graphics card (8 on a phone); free the rest. */
   private trim(): void {
@@ -279,8 +351,30 @@ class Bank {
     if (this.heroes.size <= keep) return;
     const old = [...this.heroes.entries()].sort((a, b) => a[1].used - b[1].used).slice(0, this.heroes.size - keep);
     for (const [i, entry] of old) {
-      entry.texture.dispose();
       this.heroes.delete(i);
+      // Nobody waits on a picture let go: they are told it will not come. One still loading is
+      // freed when it settles.
+      const gone = this.waiting.filter(([k]) => k === i);
+      this.waiting = this.waiting.filter(([k]) => k !== i);
+      tell(gone, null); // which no asker's failure cuts short, so what follows always runs
+      // Off the graphics card. The decoded picture stays with its texture: a slot may still be
+      // drawing it, and Three.js uploads a freed texture again from that picture (slots.ts). It
+      // goes when the last slot lets go of the texture.
+      if (entry.ready) entry.texture.dispose();
+    }
+  }
+}
+
+/**
+ * Gives each asker its answer. One that throws is said in the console and stops nothing: not
+ * another asker, nor whoever asked for the picture.
+ */
+function tell(askers: [number, (texture: Texture | null) => void][], texture: Texture | null): void {
+  for (const [, fn] of askers) {
+    try {
+      fn(texture);
+    } catch (error) {
+      console.error("fabulartor: an asker for a full picture failed", error);
     }
   }
 }

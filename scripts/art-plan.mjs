@@ -35,7 +35,8 @@ export function plan(all) {
   const isInk = (rel) => rel.split(sep)[0] === "ink";
   const color = all.filter((rel) => !isInk(rel));
   const inkOwn = all.filter(isInk);
-  if (!color.length) throw new Error("no colour pictures (only a top-level ink/ folder holds line drawings)");
+  if (!all.length) throw new Error("no pictures here");
+  if (!color.length) throw new Error("only line drawings (ink/): a set needs at least one colour picture outside ink/");
   for (const [list, what] of [[color, "colour"], [inkOwn, "ink"]]) {
     if (list.length > MAX) {
       throw new Error(`${list.length} ${what} pictures; a set holds at most ${MAX} (the layers WebGL 2 promises in an array texture), so use a smaller folder`);

@@ -9,6 +9,12 @@ import { Color, Vector2, type Texture } from "three";
 export const WORLD_NAMES = ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const;
 export type WorldName = (typeof WORLD_NAMES)[number];
 
+/** The world a number key opens: "1" the first, up to the last; null for any other key. */
+export function worldForKey(key: string): number | null {
+  const n = Number(key);
+  return key !== "" && Number.isInteger(n) && n >= 1 && n <= WORLD_NAMES.length ? n - 1 : null;
+}
+
 /** What a touched colour is taken to be. Each has its own effect, in the picture and in sound. */
 export const ELEMENTS = ["fire", "earth", "water", "air", "void", "light"] as const;
 export type Element = (typeof ELEMENTS)[number];

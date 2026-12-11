@@ -8,7 +8,7 @@
 // the ink drawings surfaces in the liquid and is stirred away.
 //   pointer: stir (press to pour colour)   tap or key: drop a can   wheel: thinner or thicker
 //   sound: bass drops cans                 left alone: ghost spoons keep stirring
-//   shift: the tray is spun and the next painting pours in at once
+//   shift: the tray is spun and the next painting pours in over a second and a half
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import {
@@ -455,7 +455,7 @@ export function Pour() {
       fluid.force(x * 0.5 + 0.5, y * 0.5 + 0.5, 260, 0, 0.012, true);
     };
     // The dimension shift: the whole tray is spun round its middle, and the next painting pours
-    // in over a second and a half instead of seven.
+    // in over a second and a half instead of seven (one already pouring speeds up to that).
     const shift = () => {
       const r = run.current;
       for (let i = 0; i < 8; i++) {
@@ -463,10 +463,8 @@ export function Pour() {
         const [x, y] = [0.5 + 0.3 * Math.cos(a), 0.5 + 0.3 * Math.sin(a)];
         fluid.force(x, y, -Math.sin(a) * fluid.simW * 0.9, Math.cos(a) * fluid.simH * 0.9, 0.02);
       }
-      if (!r.mixing) {
-        r.mixing = true;
-        r.mixTime = 1.5;
-      }
+      r.mixing = true;
+      r.mixTime = 1.5;
     };
     const offTap = on("tap", can);
     const offKey = on("key", () => can(Math.random() * 1.6 - 0.8, Math.random() * 1.4 - 0.7));
@@ -537,7 +535,8 @@ export function Pour() {
 
     // Every so often the painting it heals toward becomes the next one.
     r.since += dt;
-    if (!r.mixing && r.since > 16 && slots[1].ready) r.mixing = true;
+    // The next picture is in, or will not come (its average colour pours in instead).
+    if (!r.mixing && r.since > 16 && (slots[1].ready || slots[1].missing)) r.mixing = true;
     if (r.mixing) {
       r.mix = Math.min(1, r.mix + dt / r.mixTime);
       if (r.mix >= 1) {

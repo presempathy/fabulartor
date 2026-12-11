@@ -7,3 +7,5 @@ invalid:
       const view = <p>{eval(serializedState)}</p>;
   - |
       const load = new Function("return " + serializedState);
+  - |
+      const view = <p>{Function("return " + serializedState)()}</p>;

@@ -116,7 +116,6 @@ vec3 solid(vec3 P) {
 
 void main() {
   float side = dot(vWorld, uPlane.xyz) - uPlane.w;
-  if (side > 0.0) discard;
   vec3 view = normalize(cameraPosition - vWorld);
   vec3 N = normalize(vNormal);
   vec3 light = normalize(vec3(0.45, 0.8, 0.4));
@@ -138,6 +137,8 @@ void main() {
   // the further out on the sheet it came from.
   vec2 f = P.xz + Nd.xz / max(steep, 1e-3) * max(0.0, uDipTop - P.y) * uStretch * smoothstep(0.0, 0.5, steep);
   vec3 art = texture(uCoat, sheet(film(f, mix(uDipTime, uFilmTime, uLive)), uCoatAspect)).rgb;
+  // What the knife has cut away is gone; discarded only now, after both samples, for the same reason.
+  if (side > 0.0) discard;
   vec3 col;
   if (!gl_FrontFacing) {
     col = inside * 1.15;
@@ -387,7 +388,8 @@ export function Dip() {
     // The sheet drifts on; every so often it has become the next painting.
     r.filmTime += dt * (1 + sp[7] * 3 + S.mid * 4) * 1.6;
     r.since += dt;
-    if (!r.mixing && r.since > 22 && slots[1].ready) r.mixing = true;
+    // The next picture is in, or will not come (its average colour is used instead).
+    if (!r.mixing && r.since > 22 && (slots[1].ready || slots[1].missing)) r.mixing = true;
     if (r.mixing) {
       r.mix = Math.min(1, r.mix + dt / 6);
       if (r.mix >= 1) {

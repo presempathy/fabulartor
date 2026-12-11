@@ -9,7 +9,7 @@ import { godel } from "./godel";
 import { wordElements, WHITEOUTS } from "./light";
 import { paint } from "./paint";
 import { SITE } from "./site";
-import { askShift, emit, on, S, WORLD_NAMES } from "./state";
+import { askShift, emit, on, S, WORLD_NAMES, worldForKey } from "./state";
 import { useUi } from "./store";
 import { Curved } from "./worlds/Curved";
 import { Dip } from "./worlds/Dip";
@@ -63,8 +63,8 @@ export function Director() {
     };
     const offNext = on("next", (to) => go(to ?? (S.world + 1) % N));
     const offKey = on("key", (key) => {
-      const n = Number(key);
-      if (Number.isInteger(n) && n >= 1 && n <= N) go(n - 1);
+      const target = worldForKey(key);
+      if (target !== null) go(target);
     });
     const offWord = on("word", answerWord);
     // Keys and taps leave their mark on the glass as well as on the world.

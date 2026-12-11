@@ -2,9 +2,12 @@
   "name": "fabulartor",
   "image": "mcr.microsoft.com/devcontainers/base:bookworm",
   "workspaceFolder": "/workspaces/fabulartor",
+  // mise.lock pins the tools for linux-x64 only, so the container is x64 everywhere.
+  "runArgs": ["--platform=linux/amd64"],
   // The dev server's port: vite.config.ts, server.port.
   "forwardPorts": [3329],
-  "postCreateCommand": "bash .devcontainer/install-mise.sh && ~/.local/bin/mise trust .mise.toml && ~/.local/bin/mise install",
+  // Installs mise and every tool from mise.lock, as CI does (see the script).
+  "postCreateCommand": "bash .devcontainer/install-mise.sh",
   "customizations": {
     "vscode": {
       "extensions": [

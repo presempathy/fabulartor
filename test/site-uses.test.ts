@@ -36,6 +36,15 @@ type Seen = {
   touched: string[];
   from: string;
   load: string;
+  /** Pictures the page decoded, and bodies it gave up on rather than read. */
+  decoded: number;
+  cancelled: number;
+  /**
+   * Full pictures asked for (`heroes`): the pieces shown, those that will not come, decoded
+   * pictures let go, how often the asker that throws was told, and what the page said in the
+   * console: of that asker (`said`) and of a picture that failed (`warned`).
+   */
+  heroes: { shown: number[]; gone: number[]; closed: number; threw: number; said: number; warned: number };
   words: string[];
   painted: string[];
   /** Each element's level once the keys are typed (state.ts's ELEMENTS, in order). */
@@ -48,7 +57,7 @@ type Seen = {
 };
 
 /** The page run with `settings`, `typed` on its keys, and its art answered as `art` says. */
-function page(settings: Record<string, string>, typed: string, art: "index" | "404" | "files404" = "index"): Seen {
+function page(settings: Record<string, string>, typed: string, art: "index" | "404" | "files404" | "wide" | "long" | "heroes" = "index"): Seen {
   const run = spawnSync(process.execPath, [join(import.meta.dir, "site-child.ts"), typed, art], {
     cwd: root,
     env: env(settings),
@@ -97,6 +106,25 @@ test("with made-up art off, a site whose own art does not come says so, and make
   expect(unloaded.load).toBe("color-0.webp: 404");
 }, 60_000);
 
+test("a picture of the site's larger than the page reads is refused before it is decoded, a longer one before it is read", () => {
+  const own = { ...HARBOUR, VITE_SITE_YOUR_ART: "off" };
+  const wide = page(own, "", "wide");
+  expect([wide.from, wide.load, wide.decoded]).toEqual(["built", "color-0.webp: 8193 x 16 is larger than this page reads", 0]);
+  const long = page(own, "", "long");
+  expect([long.from, long.load, long.decoded, long.cancelled]).toEqual(["built", "color-0.webp: more than 67108864 bytes", 0, 1]);
+}, 120_000);
+
+test("a full picture let go while it loads is closed when it comes; one not found is said; an asker that throws stops nothing", () => {
+  const { heroes, decoded } = page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off" }, "", "heroes");
+  // Fifteen asked for and fourteen kept: the first asked for is the one let go, and its picture,
+  // decoded after all, is closed. The last is not found: its asker is told, and the page says why
+  // in the console, once. The thirteen that came stay open. The asker that throws is told three
+  // times (with another asker for the first piece, for a picture showing, and for a piece never
+  // fetched), and each time the page says so in the console and goes on.
+  expect(heroes).toEqual({ shown: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], gone: [0, 14], closed: 1, threw: 3, said: 3, warned: 1 });
+  expect(decoded).toBe(14);
+}, 60_000);
+
 test("with made-up art on, the default, a site whose own art does not come shows made-up art", () => {
   expect(page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off" }, "", "404").from).toBe("generated");
 }, 60_000);
@@ -110,7 +138,8 @@ test("a build carries the settings to the page and its script, and a bad setting
   // A home of its own, so this machine's ~/.config/fabulartor (local.ts) has no say.
   const home = mkdtempSync(join(tmpdir(), "fabulartor-home-"));
   const build = (settings: Record<string, string>) => {
-    // Unminified, so the page's own calls can be read in the script; minifying only renames them.
+    // Unminified, so the page's own calls can be read in the script: minifying renames what they
+    // call and writes the switch's `true` and `false` as `!0` and `!1`.
     const options = { root, mode: "production", publicDir: false, logLevel: "silent", build: { outDir: out, emptyOutDir: true, minify: false } };
     const script = `const { build } = await import("vite"); await build(${JSON.stringify(options)});`;
     return spawnSync(process.execPath, ["-e", script], { cwd: root, env: { ...env(settings), HOME: home }, encoding: "utf8", timeout: 120_000 });

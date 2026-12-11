@@ -15,7 +15,7 @@ const rootNow = (): number | undefined => ROOTS[S.world];
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let echo: DelayNode | null = null;
-let drone: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode } | null = null;
+let drone: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; level: GainNode } | null = null;
 let timer = 0;
 let tapTimer = 0;
 let offs: (() => void)[] = [];
@@ -72,6 +72,28 @@ function chromatic(semitone: number, loud: number): void {
   release(osc, gain);
 }
 
+/** The drone: two saws a little apart through one low filter, silent until given a note. */
+function hum(ctx: AudioContext, master: GainNode): NonNullable<typeof drone> {
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 300;
+  filter.Q.value = 6;
+  const level = ctx.createGain();
+  level.gain.value = 0;
+  const a = ctx.createOscillator();
+  const b = ctx.createOscillator();
+  a.type = "sawtooth";
+  b.type = "sawtooth";
+  b.detune.value = 9;
+  a.connect(filter);
+  b.connect(filter);
+  filter.connect(level);
+  level.connect(master);
+  a.start();
+  b.start();
+  return { a, b, filter, level };
+}
+
 function start(): void {
   ctx = new AudioContext();
   master = ctx.createGain();
@@ -87,25 +109,6 @@ function start(): void {
   echo.connect(back);
   back.connect(echo);
   echo.connect(master);
-
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 300;
-  filter.Q.value = 6;
-  const level = ctx.createGain();
-  level.gain.value = 0.11;
-  const a = ctx.createOscillator();
-  const b = ctx.createOscillator();
-  a.type = "sawtooth";
-  b.type = "sawtooth";
-  b.detune.value = 9;
-  a.connect(filter);
-  b.connect(filter);
-  filter.connect(level);
-  level.connect(master);
-  a.start();
-  b.start();
-  drone = { a, b, filter };
 
   offs = [
     // A touch sounds the note of the colour it landed on (read back a moment after the tap):
@@ -123,8 +126,14 @@ function start(): void {
   // Ten times a second is enough for a drone to follow the picture.
   timer = window.setInterval(() => {
     const base = rootNow();
-    if (!ctx || !drone || base === undefined) return;
+    if (!ctx || !master) return;
+    // A world with no root note has no drone: none is made for it, and one already sounding
+    // fades out, and back in once there is a note again.
+    if (base !== undefined) drone ??= hum(ctx, master);
+    if (!drone) return;
     const now = ctx.currentTime;
+    drone.level.gain.setTargetAtTime(base === undefined ? 0 : 0.11, now, 0.3);
+    if (base === undefined) return;
     const root = base / 2;
     drone.a.frequency.setTargetAtTime(root, now, 0.8);
     drone.b.frequency.setTargetAtTime(root * 1.5, now, 0.8);

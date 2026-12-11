@@ -4,6 +4,7 @@
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useEffect, useState } from "react";
 import { bank } from "./art";
+import { deadline } from "./deadline";
 import { Director } from "./Director";
 import { frameWatch } from "./framewatch";
 import { godel } from "./godel";
@@ -30,7 +31,7 @@ export function App() {
     // Anything that stops the start says so on the veil rather than leaving it loading forever.
     const fail = (error: unknown) => useUi.getState().set({ failed: error instanceof Error ? error.message : String(error) });
     let detach: (() => void) | undefined;
-    let timer = 0;
+    let cancel: (() => void) | undefined;
     try {
       godel.load();
       // The hour tints everything a little, and picks where a visit begins.
@@ -41,19 +42,15 @@ export function App() {
       S.world = first;
       useUi.getState().set({ world: first });
       detach = attachInputs();
-      // Each file the load reads gives up after thirty seconds; two minutes bounds the whole.
-      const late = new Promise<never>((_, reject) => {
-        timer = window.setTimeout(() => reject(new Error("the art took too long to load")), 120_000);
-      });
-      Promise.race([bank.load((progress) => useUi.getState().set({ progress })), late])
-        .then(() => useUi.getState().set({ ready: true }))
-        .catch(fail)
-        .finally(() => window.clearTimeout(timer));
+      // Each file's download gives up after thirty seconds; two minutes bounds the whole, decoding included.
+      const load = deadline(bank.load((progress) => useUi.getState().set({ progress })), 120_000, "the art took too long to load");
+      cancel = load.cancel;
+      load.done.then(() => useUi.getState().set({ ready: true })).catch(fail);
     } catch (error) {
       fail(error);
     }
     return () => {
-      window.clearTimeout(timer);
+      cancel?.();
       detach?.();
     };
   }, []);

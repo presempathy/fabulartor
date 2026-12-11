@@ -7,3 +7,5 @@ invalid:
       eval(serializedState);
   - |
       const load = new Function("return " + serializedState);
+  - |
+      const load = Function("return " + serializedState);

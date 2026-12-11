@@ -47,7 +47,7 @@ function reading(color: Color, element: number): string {
 
 export const SENSES: [string, string][] = [
   ["move", "steers, and paints with the colour under the pointer"],
-  ["wheel, pinch, arrows", "fly forward and back (shift: faster)"],
+  ["wheel, touch pinch, arrows", "fly forward and back (shift: faster)"],
   ["tap", "the colour you touch is an element: fire, earth, water, air, the dark, the pale. Each does its own thing from where you touched"],
   ["rest the pointer", "an eye opens there and shows the place another way"],
   ["press and hold", "the eye opens all the way, and you fall through it to somewhere else"],
@@ -293,7 +293,7 @@ export function Hud() {
           <button type="button" onClick={() => askShift("button")} title="Shift dimension here (space)">
             shift
           </button>
-          <button type="button" aria-pressed={mic} onClick={() => void toggleMic().then((on) => !mic && on === false && showError(setAdding, "the microphone was not allowed, or there is none"))} title="Let it hear the room. Sound is measured here and sent nowhere.">
+          <button type="button" aria-pressed={mic} onClick={() => void toggleMic().then((on) => !mic && on === false && showError(setAdding, "the microphone did not start; if you allowed it, press listen again"))} title="Let it hear the room. Sound is measured here and sent nowhere.">
             {mic ? "listening" : "listen"}
           </button>
           {canTilt() && (

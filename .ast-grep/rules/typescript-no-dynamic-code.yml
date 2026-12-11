@@ -11,3 +11,6 @@ rule:
     - all:
         - kind: new_expression
         - regex: '^new\s+Function\s*\('
+    - all:
+        - kind: call_expression
+        - regex: '^Function\s*\('

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
-const hasTrivy = spawnSync("trivy", ["--version"]).status === 0;
+const hasTrivy = spawnSync("trivy", ["--version"], { timeout: 60_000 }).status === 0;
 
 /** A project with a lockfile and one installed package, `foo`, declaring `license` (none if undefined). */
 function project(license?: unknown): string {
@@ -28,9 +28,12 @@ function project(license?: unknown): string {
   return dir;
 }
 
+/** What a run printed, and why it did not run or was ended (a missing program, the time limit). */
+const said = (run: { stdout: string | null; stderr: string | null; error?: Error }) => `${run.stdout ?? ""}${run.stderr ?? ""}${run.error?.message ?? ""}`;
+
 function gaps(dir: string) {
-  const run = spawnSync("python3", [join(root, "scripts", "license_gaps.py"), "node", dir, dir], { encoding: "utf8" });
-  return { status: run.status, out: run.stdout + run.stderr };
+  const run = spawnSync("python3", [join(root, "scripts", "license_gaps.py"), "node", dir, dir], { encoding: "utf8", timeout: 60_000 });
+  return { status: run.status, out: said(run) };
 }
 
 /** The whole audit, run as a copy at the root of `dir`, the way it runs at this repository's root. */
@@ -39,8 +42,9 @@ function audit(dir: string) {
   for (const file of ["scripts/license-audit.sh", "scripts/license_gaps.py", ".trivy-license.yaml"]) {
     copyFileSync(join(root, file), join(dir, file));
   }
-  const run = spawnSync("bash", [join(dir, "scripts", "license-audit.sh")], { encoding: "utf8", timeout: 120_000 });
-  return { status: run.status, out: run.stdout + run.stderr };
+  // Run from the project's root, as `just license-audit` runs it.
+  const run = spawnSync("bash", ["scripts/license-audit.sh"], { cwd: dir, encoding: "utf8", timeout: 120_000 });
+  return { status: run.status, out: said(run) };
 }
 
 test("license_gaps: an installed package that declares a licence passes", () => {

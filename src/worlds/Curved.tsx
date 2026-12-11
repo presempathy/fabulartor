@@ -403,11 +403,13 @@ export function Curved() {
       // Where three rooms meet round an edge a room must look the same in every mirror, so
       // the sphere's walls are kaleidoscopes of one painting; hyperbolic walls each get their own.
       u.uSym.value = space.sigma > 0 ? 1 : 0;
+      // The window and the walls start from this space's own sizes, not the last one's.
+      r.window = space.apothem * 0.7;
+      r.thick = space.wall;
+      rig.update();
     };
     enter(godel.pick(41) < 0.75 ? 0 : 1);
     r.base = Math.floor(godel.pick(42) * N_INK);
-    r.window = SPACES[r.space].apothem * 0.7;
-    r.thick = SPACES[r.space].wall;
 
     const offShift = on("shift", () => {
       if (r.shiftIn > 0) return;
@@ -435,7 +437,7 @@ export function Curved() {
     const r = run.current;
     const u = material.uniforms;
     const dt = S.dt;
-    const space = SPACES[r.space];
+    let space = SPACES[r.space];
     const sp = S.spell;
 
     pilot.update(dt, clamp(1 - probe.ahead / (space.inradius * 1.2)));
@@ -450,6 +452,8 @@ export function Curved() {
     r.shiftIn = Math.max(0, r.shiftIn - dt);
     if (probe.ready && pilot.push > 0.2 && probe.here < space.wall * 0.8 && probe.ahead < space.inradius * 0.2) askShift("wall");
     if (S.shake > 0.9) askShift("shake");
+    space = SPACES[r.space]; // a shift just now has entered the other space
+
 
     r.window = damp(r.window, space.apothem * clamp(0.7 + sp[0] * 0.25 + S.el[0] * 0.2 + S.bass * 0.15 - S.el[1] * 0.3, 0.25, 0.97), 0.3, dt);
     r.thick = damp(r.thick, space.wall * (1 + Math.max(-0.8, sp[1] * 2) + S.el[1] * 3), 0.3, dt);

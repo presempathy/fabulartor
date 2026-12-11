@@ -51,6 +51,8 @@ function toNdc(e: { clientX: number; clientY: number }): [number, number] {
 /** True when the event began on one of the page's own buttons: those are not for the picture. */
 const onButton = (e: Event) => e.target instanceof Element && e.target.closest("nav, .sheet") !== null;
 let ignoreUp = false;
+/** The pointer whose release may be a tap: one that went down alone; -1 once a second joins or it is cancelled. */
+let tapId = -1;
 
 function onMove(e: PointerEvent): void {
   const [x, y] = toNdc(e);
@@ -109,10 +111,13 @@ function onDown(e: PointerEvent): void {
   downY = e.clientY;
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touches.size < 2) pinch = 0;
+  tapId = touches.size === 1 ? e.pointerId : -1;
   touch();
 }
 
 function onUp(e: PointerEvent): void {
+  const tapping = e.type === "pointerup" && e.pointerId === tapId;
+  if (e.pointerId === tapId) tapId = -1;
   touches.delete(e.pointerId);
   pinch = 0;
   if (touches.size === 0) {
@@ -126,7 +131,8 @@ function onUp(e: PointerEvent): void {
   if (ignoreUp) return;
   const quick = performance.now() - downAt < 450;
   const still = Math.hypot(e.clientX - downX, e.clientY - downY) < 14;
-  if (quick && still) {
+  // A tap is one pointer, down alone and let go: not a cancelled one, nor one of a pinch.
+  if (tapping && quick && still) {
     const [x, y] = toNdc(e);
     S.pulse = 1;
     S.touch.uv.set(x * 0.5 + 0.5, y * 0.5 + 0.5);
@@ -142,6 +148,9 @@ function onLeave(): void {
 }
 
 function onWheel(e: WheelEvent): void {
+  // Ctrl or Cmd with the wheel (a trackpad pinch among them) zooms the page, and the wheel over
+  // the buttons or the sheet scrolls it: both are the browser's.
+  if (e.ctrlKey || e.metaKey || onButton(e)) return;
   e.preventDefault();
   const lines = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
   S.depthVel -= clamp(lines, -240, 240) * 0.004; // wheel forward is "go forward"
@@ -168,13 +177,17 @@ function onKey(e: KeyboardEvent): void {
     if (e.key !== "Shift") e.preventDefault();
     return;
   }
+  // On a button or link, Tab, Space and Enter do what they always do there, and so does Tab
+  // with Shift (which reaches the buttons from the picture). Anywhere else they are the page's,
+  // held-down repeats included, which do nothing more.
+  const onControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement;
+  const pageKey = (e.key === "Tab" && !e.shiftKey) || e.key === " " || e.key === "Enter";
+  if (pageKey && !onControl) e.preventDefault();
   if (e.repeat) return;
   touch();
   if (e.key === "Tab") {
-    // On a button or link, and with Shift (which reaches the buttons from the picture), Tab
-    // moves the focus as it always does; otherwise it is another way of seeing the same place.
-    if (e.shiftKey || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
-    e.preventDefault();
+    // Another way of seeing the same place.
+    if (!pageKey || onControl) return;
     S.seeMode = (S.seeMode + 1) % 3;
     S.pulse = 1;
     return;
@@ -185,8 +198,7 @@ function onKey(e: KeyboardEvent): void {
   }
   S.pulse = 1;
   if (e.key === " " || e.key === "Enter") {
-    if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
-    e.preventDefault();
+    if (onControl) return;
     symbol(5);
     if (e.key === " ") typed += " ";
     if (e.key === "Enter") emit("next");
@@ -251,20 +263,32 @@ function onMotion(e: DeviceMotionEvent): void {
 
 type Askable = { requestPermission?: () => Promise<"granted" | "denied"> };
 
-/** Ask for the phone's motion sensors (iOS needs a tap for this) and start listening. */
-export async function startTilt(): Promise<boolean> {
+/**
+ * One sensor's answer: "granted" where nothing needs asking; "denied" for a refusal, a failure,
+ * or a browser that has no such sensor.
+ */
+function askFor(sensor: unknown): Promise<"granted" | "denied"> {
   try {
-    const ask = (DeviceOrientationEvent as unknown as Askable).requestPermission;
-    if (ask && (await ask.call(DeviceOrientationEvent)) !== "granted") return false;
-    const askMotion = (DeviceMotionEvent as unknown as Askable).requestPermission;
-    if (askMotion) await askMotion.call(DeviceMotionEvent).catch(() => "denied");
+    if (sensor == null) return Promise.resolve("denied");
+    const request = (sensor as Askable).requestPermission;
+    if (!request) return Promise.resolve("granted");
+    return request.call(sensor).catch(() => "denied" as const);
   } catch {
-    return false;
+    return Promise.resolve("denied");
   }
-  window.addEventListener("deviceorientation", onOrientation);
-  window.addEventListener("devicemotion", onMotion);
-  useUi.getState().set({ tilt: true });
-  return true;
+}
+
+/**
+ * Ask for the phone's motion sensors and listen to each one granted; true when any is. Both are
+ * asked in the same turn as the tap, since iOS grants a request only inside the tap.
+ */
+export async function startTilt(): Promise<boolean> {
+  const [orientation, motion] = await Promise.all([askFor(globalThis.DeviceOrientationEvent), askFor(globalThis.DeviceMotionEvent)]);
+  if (orientation === "granted") window.addEventListener("deviceorientation", onOrientation);
+  if (motion === "granted") window.addEventListener("devicemotion", onMotion);
+  const any = orientation === "granted" || motion === "granted";
+  useUi.getState().set({ tilt: any });
+  return any;
 }
 
 export const canTilt = () => typeof DeviceOrientationEvent !== "undefined" && "ontouchstart" in window;
@@ -280,10 +304,18 @@ let beatAt = 0;
 
 /** True while the permission prompt is open: a second press then does nothing. */
 let micAsking = false;
+/** Counts stops: a microphone that starts after one (the page left, say) is let go at once. */
+let micStops = 0;
+/** A stream allowed but not yet listened to (its sound is still starting): a stop lets go of it too. */
+let micStarting: MediaStream | null = null;
+/** Ends the wait for a sound that is starting, while there is one: a stop does not sit it out. */
+let micWake: (() => void) | null = null;
 
 function stopMic(): void {
-  for (const track of micStream?.getTracks() ?? []) track.stop();
-  micStream = null;
+  micStops++;
+  micWake?.();
+  for (const stream of [micStream, micStarting]) for (const track of stream?.getTracks() ?? []) track.stop();
+  micStream = micStarting = null;
   analyser = null;
   void micContext?.close();
   micContext = null;
@@ -303,15 +335,29 @@ export async function toggleMic(): Promise<boolean | undefined> {
     return false;
   }
   micAsking = true;
+  const stops = micStops;
   let stream: MediaStream | null = null;
   let context: AudioContext | null = null;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+    // Stopped while the prompt was open: the stream is let go below, and no sound is made for it.
+    if (stops !== micStops) throw new Error("stopped while starting");
+    micStarting = stream;
     context = new AudioContext();
     // Made after the permission prompt, by when the tap that asked may no longer count as one,
-    // so the context can start suspended. A capture in progress lets it start; two seconds is
-    // the most this waits, and a context still suspended then measures silence until it runs.
-    await Promise.race([context.resume(), new Promise((done) => window.setTimeout(done, 2000))]);
+    // so the context can start suspended. A capture in progress lets it start, and it has two
+    // seconds to: one that fails to, or is not running by then, is a start that failed, since
+    // it would measure silence with the button lit. The next press, the permission by then
+    // given, asks inside its own tap.
+    let wait = 0;
+    try {
+      await Promise.race([context.resume(), new Promise<void>((done) => ((micWake = done), (wait = window.setTimeout(done, 2000))))]);
+    } finally {
+      window.clearTimeout(wait);
+      micWake = null;
+    }
+    if (stops !== micStops) throw new Error("stopped while starting");
+    if (context.state !== "running") throw new Error("its sound did not start within two seconds");
     const node = context.createAnalyser();
     node.fftSize = 1024;
     node.smoothingTimeConstant = 0.55;
@@ -320,11 +366,18 @@ export async function toggleMic(): Promise<boolean | undefined> {
     bins = new Uint8Array(node.frequencyBinCount);
     useUi.getState().set({ mic: true });
     return true;
-  } catch {
+  } catch (error) {
+    // A refusal is the visitor's answer; anything else is worth a line in the console.
+    const refused = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
+    if (!refused && stops === micStops) console.warn("fabulartor: the microphone could not start", error);
     for (const track of stream?.getTracks() ?? []) track.stop();
     void context?.close();
+    // Nothing of a start that failed is kept, however far it got. (No other start can have
+    // run meanwhile: `micAsking` holds until this one ends.)
+    micStream = micContext = analyser = null;
     return false;
   } finally {
+    if (micStarting === stream) micStarting = null;
     micAsking = false;
   }
 }
@@ -439,7 +492,9 @@ export function attachInputs(): () => void {
     S.steering = false;
     S.eyeSpent = false;
     pointerHere = false;
-    ignoreUp = false;
+    // A press that began before the focus went is not finished by a release after it.
+    ignoreUp = true;
+    tapId = -1;
   };
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerdown", onDown);
@@ -465,6 +520,7 @@ export function attachInputs(): () => void {
     window.removeEventListener("deviceorientation", onOrientation);
     window.removeEventListener("devicemotion", onMotion);
     useUi.getState().set({ tilt: false });
-    if (micStream) stopMic();
+    // Also lets go of a microphone still starting, once it has.
+    stopMic();
   };
 }
