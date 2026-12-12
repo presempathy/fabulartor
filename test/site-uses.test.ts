@@ -41,10 +41,12 @@ type Seen = {
   cancelled: number;
   /**
    * Full pictures asked for (`heroes`): the pieces shown, those that will not come, decoded
-   * pictures let go, how often the asker that throws was told, and what the page said in the
-   * console: of that asker (`said`) and of a picture that failed (`warned`).
+   * pictures let go, what the asker that throws was handed each time it was told ("a picture"
+   * or "none", in order), how many files were fetched for its last two askings
+   * (`fetchedLate`), and what the page said in the console: of that asker (`said`) and of a
+   * picture that failed (`warned`).
    */
-  heroes: { shown: number[]; gone: number[]; closed: number; threw: number; said: number; warned: number };
+  heroes: { shown: number[]; gone: number[]; closed: number; threw: string[]; fetchedLate: number; said: number; warned: number };
   words: string[];
   painted: string[];
   /** Each element's level once the keys are typed (state.ts's ELEMENTS, in order). */
@@ -119,9 +121,10 @@ test("a full picture let go while it loads is closed when it comes; one not foun
   // Fifteen asked for and fourteen kept: the first asked for is the one let go, and its picture,
   // decoded after all, is closed. The last is not found: its asker is told, and the page says why
   // in the console, once. The thirteen that came stay open. The asker that throws is told three
-  // times (with another asker for the first piece, for a picture showing, and for a piece never
-  // fetched), and each time the page says so in the console and goes on.
-  expect(heroes).toEqual({ shown: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], gone: [0, 14], closed: 1, threw: 3, said: 3, warned: 1 });
+  // times: with another asker for the first piece, that it will not come; for a picture showing,
+  // which it is handed; and for a piece never fetched, that it will not come, nothing being
+  // fetched for those last two. Each time the page says so in the console and goes on.
+  expect(heroes).toEqual({ shown: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], gone: [0, 14], closed: 1, threw: ["none", "a picture", "none"], fetchedLate: 0, said: 3, warned: 1 });
   expect(decoded).toBe(14);
 }, 60_000);
 

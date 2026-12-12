@@ -151,14 +151,14 @@ const load = art !== "index" && art !== "heroes" && ART_FROM !== "generated" ? a
 // given each of the three kinds of answer: with another asker for the first piece, for a picture
 // already showing, and for the piece whose picture is never fetched (`threw` counts its calls,
 // `said` what the page then says in the console, `warned` its words on a picture that failed).
-const heroes = { shown: [] as number[], gone: [] as number[], closed: 0, threw: 0, said: 0, warned: 0 };
+const heroes = { shown: [] as number[], gone: [] as number[], closed: 0, threw: [] as string[], fetchedLate: 0, said: 0, warned: 0 };
 if (art === "heroes") {
   const { error, warn } = console;
   console.error = () => void heroes.said++;
   console.warn = () => void heroes.warned++;
   const note = (i: number) => (texture: object | null) => void (texture ? heroes.shown : heroes.gone).push(i);
-  const thrower = () => {
-    heroes.threw++;
+  const thrower = (texture: object | null) => {
+    heroes.threw.push(texture ? "a picture" : "none");
     throw new Error("an asker that fails");
   };
   // For at most ten seconds: what has not happened by then is left for the test to find missing.
@@ -172,8 +172,10 @@ if (art === "heroes") {
   // Every asker answered, and every picture that came decoded: the one let go arrives too.
   await until(() => heroes.shown.length + heroes.gone.length >= 15 && decoded >= 14);
   await new Promise((later) => setTimeout(later, 20)); // a moment more, in which nothing further may be closed
+  const fetched = held.length;
   bank.hero(1, thrower); // showing: answered at once
   bank.hero(15, thrower); // never fetched: answered at once that it will not come
+  heroes.fetchedLate = held.length - fetched;
   Object.assign(console, { error, warn });
   heroes.shown.sort((a, b) => a - b);
   heroes.closed = closed;

@@ -29,6 +29,6 @@ test("a cancelled deadline never fires", async () => {
 });
 
 test("the number keys open the worlds in order, 1 the first; other keys none", () => {
-  expect(["1", "2", "6"].map(worldForKey)).toEqual([0, 1, 5]);
+  expect(["1", "2", "3", "4", "5", "6"].map(worldForKey)).toEqual([0, 1, 2, 3, 4, 5]);
   expect(["0", "7", "1.5", "a", ""].map(worldForKey)).toEqual([null, null, null, null, null]);
 });

@@ -76,9 +76,11 @@ to hold), and a bigger folder is refused rather than cut short. Each run makes a
 a page sees the last set whole, and a run that fails leaves it as it was. Older sets are
 deleted straight after the switch: a page that read the previous index and is still fetching
 its files then can miss some, and gets the new set on a reload. One build at a time works on
-`public/art/` (it holds `public/art/.lock` while it runs); a second says so and stops, and a
-lock left by a build that was killed is taken over. A build whose lock is gone or another's
-when it comes to publish publishes nothing.
+`public/art/` (it holds `public/art/.lock`, with its process number, while it runs); a second
+says so and stops. A lock left by a build that was killed is taken over once no process has
+its number; if that number has gone to some other running process, builds stop until that
+process ends or the lock is deleted by hand. A lock that is there and cannot be read stops the
+build too, and stays until it is deleted by hand. A build whose lock is gone or another's when it comes to publish publishes nothing.
 `public/art/` is not committed: the art belongs to whoever made it, not to this repository.
 
 ### Pictures a visitor adds

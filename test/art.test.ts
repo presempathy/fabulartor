@@ -5,7 +5,7 @@
 // a small folder, which needs ImageMagick 7 (`magick`) and is skipped, saying so, without it.
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX, id, pictures, plan } from "../scripts/art-plan.mjs";
@@ -67,10 +67,10 @@ function build(src: string, root = site(), env: Record<string, string> = {}) {
   return { root, art: join(root, "public", "art"), run };
 }
 
-/** A build's exit status; when it failed, its own words go in the test log. */
-function status(made: ReturnType<typeof build>): number | null {
-  if (made.run.status !== 0) console.error(made.run.stderr);
-  return made.run.status;
+/** A build's exit status; when it failed, its own words, and why it could not be run, go in the test log. */
+function status(built: ReturnType<typeof build>): number | null {
+  if (built.run.status !== 0) console.error(built.run.stderr, built.run.error ?? "");
+  return built.run.status;
 }
 
 /** Folders a test made that go when it ends, however it ends. */
@@ -116,6 +116,128 @@ test("a build is refused while another is running on the same public/art, and to
     for (const dir of [root, src]) rmSync(dir, { recursive: true });
   }
 });
+
+test("a lock that is there and cannot be read stops the build, which leaves it where it is", () => {
+  const src = folder(["a.png"]);
+  const root = site();
+  const art = join(root, "public", "art");
+  made.push(root, src);
+  // A folder where the lock goes: reading it fails, and not because nothing is there.
+  mkdirSync(join(art, ".lock"), { recursive: true });
+  const { run } = build(src, root);
+  expect(run.status).not.toBe(0);
+  expect(run.stderr).toContain(".lock could not be read (EISDIR)");
+  expect(tree(art)).toEqual({ ".lock": "a folder" });
+});
+
+/**
+ * A build started where the lock is a link to a named pipe, so that each read the build makes of
+ * the lock waits for this test: `say` runs `first` once the build is reading, then answers it.
+ */
+function heldAtItsReads() {
+  const src = folder(["a.png"]);
+  const root = site();
+  const art = join(root, "public", "art");
+  const aside = mkdtempSync(join(tmpdir(), "fabulartor-pipe-"));
+  made.push(root, src, aside);
+  const pipe = join(aside, "pipe");
+  expect(spawnSync("mkfifo", [pipe], { timeout: 60_000 }).status).toBe(0);
+  mkdirSync(art, { recursive: true });
+  symlinkSync(pipe, join(art, ".lock"));
+  const say = async (text: string, first = () => {}) => {
+    for (const end = Date.now() + 30_000; ; await Bun.sleep(2)) {
+      let to: number;
+      try {
+        to = openSync(pipe, constants.O_WRONLY | constants.O_NONBLOCK);
+      } catch (error) {
+        // ENXIO: nobody is reading yet.
+        if ((error as NodeJS.ErrnoException).code !== "ENXIO" || Date.now() > end) throw error;
+        continue;
+      }
+      first();
+      writeSync(to, text);
+      closeSync(to);
+      return;
+    }
+  };
+  const build = Bun.spawn([process.execPath, join(root, "scripts", "art.mjs"), src], { stdout: "ignore", stderr: "pipe" });
+  const stop = setTimeout(() => build.kill(), 60_000);
+  /** The name the build moves a lock to when it takes one. */
+  const taken = `.lock.${build.pid}.dead`;
+  /** Waits for the build to end: how, what it said, and what it left where the art goes. */
+  const ended = async () => {
+    try {
+      return { status: await build.exited, said: await new Response(build.stderr).text(), left: readdirSync(art) };
+    } finally {
+      clearTimeout(stop);
+      build.kill();
+    }
+  };
+  return { art, say, taken, ended };
+}
+/** A process that has ended, by its number: a build that is gone. */
+const gone = () => spawnSync(process.execPath, ["-e", ""], { timeout: 60_000 }).pid;
+
+test(
+  "a running build's lock that was taken, and that no link puts back, is put back by its name",
+  async () => {
+    const { art, say, taken, ended } = heldAtItsReads();
+    // The first read finds a build that is gone, and the second, the lock by then moved aside,
+    // one that is running (this test), as when another build took the lock over in between.
+    await say(`${gone()}\n`);
+    for (const end = Date.now() + 30_000; !existsSync(join(art, taken)) && Date.now() < end; ) await Bun.sleep(2);
+    // While the build reads what it took, that becomes a folder, which nothing can be linked
+    // to: it stands for a file system that fails the link for a reason of its own.
+    await say(`${process.pid}\n`, () => {
+      rmSync(join(art, taken));
+      mkdirSync(join(art, taken));
+    });
+    const { status, said, left } = await ended();
+    expect(status).not.toBe(0);
+    expect(said).toContain("EPERM");
+    // Back under the lock's name, and nothing of this build beside it.
+    expect(left).toEqual([".lock"]);
+  },
+  70_000,
+);
+
+test(
+  "a lock that was taken and then cannot be read is put back by its name",
+  async () => {
+    const { art, say, taken, ended } = heldAtItsReads();
+    // While the build reads the lock, the lock becomes a link to the name the build is about to
+    // move it to. Read as a build that is gone, it is moved there, where it points at itself.
+    await say(`${gone()}\n`, () => {
+      symlinkSync(taken, join(art, "other"));
+      renameSync(join(art, "other"), join(art, ".lock"));
+    });
+    const { status, said, left } = await ended();
+    expect(status).not.toBe(0);
+    expect(said).toContain(`${taken} could not be read (ELOOP)`);
+    // That same link is the lock again, and nothing of this build is beside it.
+    expect(left).toEqual([".lock"]);
+    expect(readlinkSync(join(art, ".lock"))).toBe(taken);
+  },
+  70_000,
+);
+
+test(
+  "a taken lock that cannot be put back at all is said, with why it was being put back",
+  async () => {
+    const { art, say, taken, ended } = heldAtItsReads();
+    await say(`${gone()}\n`);
+    for (const end = Date.now() + 30_000; !existsSync(join(art, taken)) && Date.now() < end; ) await Bun.sleep(2);
+    // While the build reads what it took, that goes: there is then nothing to link or to rename.
+    await say(`${process.pid}\n`, () => rmSync(join(art, taken)));
+    const { status, said, left } = await ended();
+    expect(status).not.toBe(0);
+    expect(said).toContain(`${taken} could not be put back as`);
+    // And the failure that made the build put it back, which a failed put-back must not hide.
+    expect(said).toMatch(/, link '[^']*\.dead' -> '[^']*\.lock'/);
+    expect(left).toEqual([]);
+  },
+  70_000,
+);
 
 const hasMagick = spawnSync("magick", ["-version"], { timeout: 60_000 }).status === 0;
 if (!hasMagick) console.warn("art.test: no ImageMagick 7 (`magick`) here, so the whole-build tests are skipped");
@@ -219,11 +341,11 @@ test.skipIf(!hasMagick)(
   () => {
     const src = mkdtempSync(join(tmpdir(), "fabulartor-pictures-"));
     const a = join(src, "a.png");
-    magick("-seed", "1", "-size", "320x240", "plasma:fractal", a);
-    magick("-seed", "2", "-size", "320x240", "plasma:fractal", join(src, "b.png"));
     const root = site();
     const art = join(root, "public", "art");
     try {
+      magick("-seed", "1", "-size", "320x240", "plasma:fractal", a);
+      magick("-seed", "2", "-size", "320x240", "plasma:fractal", join(src, "b.png"));
       // A build that was killed left its lock: its process is gone, so this one goes ahead.
       mkdirSync(art, { recursive: true });
       writeFileSync(join(art, ".lock"), `${spawnSync(process.execPath, ["-e", ""], { timeout: 60_000 }).pid}\n`);
@@ -233,9 +355,7 @@ test.skipIf(!hasMagick)(
       mkdirSync(join(art, "set-killed"));
       for (const file of ["full/old.webp", "set-killed/color-0.webp", "color-0.webp", "ink-0.webp", "volume.webp"]) writeFileSync(join(art, file), "old");
       writeFileSync(join(art, "notes.txt"), "not a build's");
-      const first = build(src, root);
-      if (first.run.status !== 0) console.error(first.run.stderr);
-      expect(first.run.status).toBe(0);
+      expect(status(build(src, root))).toBe(0);
       const index = JSON.parse(readFileSync(join(art, "index.json"), "utf8"));
       expect(index.full).toMatch(/^set-[a-z0-9]+\/full\/$/);
       const set = index.full.split("/")[0];
@@ -253,8 +373,7 @@ test.skipIf(!hasMagick)(
       expect(tree(art)).toEqual(before);
 
       rmSync(join(src, "z.jpg"));
-      const next = build(src, root);
-      expect(next.run.status).toBe(0);
+      expect(status(build(src, root))).toBe(0);
       const after = JSON.parse(readFileSync(join(art, "index.json"), "utf8"));
       expect(after.full).not.toBe(index.full);
       expect(readdirSync(art).sort()).toEqual(["index.json", "notes.txt", after.full.split("/")[0]]);
@@ -268,33 +387,43 @@ test.skipIf(!hasMagick)(
 );
 
 test.skipIf(!hasMagick)(
-  "a build whose lock is another's by the time it would publish publishes nothing, and leaves that lock",
+  "a build whose lock is another's, or cannot be read, by the time it would publish publishes nothing, and leaves that lock",
   async () => {
     const src = mkdtempSync(join(tmpdir(), "fabulartor-pictures-"));
+    made.push(src);
     magick("-seed", "1", "-size", "320x240", "plasma:fractal", join(src, "a.png"));
-    const root = site();
-    const art = join(root, "public", "art");
-    const held = join(art, ".lock");
-    const build = Bun.spawn([process.execPath, join(root, "scripts", "art.mjs"), src], { stdout: "ignore", stderr: "pipe" });
-    const stop = setTimeout(() => build.kill(), 120_000);
-    try {
-      // Once the build holds its lock, the lock becomes another's: this test's own process, which
-      // is running, as a build that had read the first as dead and taken it over would be.
-      for (const end = Date.now() + 60_000; !existsSync(held) && Date.now() < end; ) await Bun.sleep(2);
-      writeFileSync(held, `${process.pid}\n`);
-      const [status, said] = [await build.exited, await new Response(build.stderr).text()];
-      if (status !== 1) console.error(said);
-      expect(status).toBe(1);
-      expect(said).toContain("no longer holds");
-      // Nothing published, nothing of the run left, and the other's lock still there.
-      expect(tree(art)).toEqual({ ".lock": Buffer.from(`${process.pid}\n`).toString("base64") });
-    } finally {
-      clearTimeout(stop);
-      build.kill();
-      for (const dir of [root, src]) rmSync(dir, { recursive: true });
+    // What the lock becomes once the build holds it, put there by one rename: another's (this
+    // test's own process, which is running, as a build that had read the first as dead and taken
+    // it over would be), or a link to itself, which cannot be read.
+    const cases = [
+      { becomes: (lock: string) => writeFileSync(lock, `${process.pid}\n`), says: "no longer holds", still: (lock: string) => readFileSync(lock, "utf8") === `${process.pid}\n` },
+      { becomes: (lock: string) => symlinkSync(".lock", lock), says: ".lock could not be read (ELOOP)", still: (lock: string) => readlinkSync(lock) === ".lock" },
+    ];
+    for (const { becomes, says, still } of cases) {
+      const root = site();
+      made.push(root);
+      const art = join(root, "public", "art");
+      const held = join(art, ".lock");
+      const build = Bun.spawn([process.execPath, join(root, "scripts", "art.mjs"), src], { stdout: "ignore", stderr: "pipe" });
+      const stop = setTimeout(() => build.kill(), 120_000);
+      try {
+        for (const end = Date.now() + 60_000; !existsSync(held) && Date.now() < end; ) await Bun.sleep(2);
+        becomes(join(root, "other"));
+        renameSync(join(root, "other"), held);
+        const [status, said] = [await build.exited, await new Response(build.stderr).text()];
+        if (status !== 1) console.error(said);
+        expect(status).toBe(1);
+        expect(said).toContain(says);
+        // Nothing published, nothing of the run left, and the lock still what it became.
+        expect(readdirSync(art)).toEqual([".lock"]);
+        expect(still(held)).toBe(true);
+      } finally {
+        clearTimeout(stop);
+        build.kill();
+      }
     }
   },
-  130_000,
+  260_000,
 );
 
 test.skipIf(!hasMagick)(
@@ -311,8 +440,10 @@ test.skipIf(!hasMagick)(
       writeFileSync(join(art, "index.json", "in the way"), "");
       const { run } = build(src, root, { TMPDIR: scratch });
       expect(run.status).not.toBe(0);
-      // It says the index there could not be read, since that is why every picture was made anew.
+      // It says the index there could not be read, and fails only at the rename that publishes,
+      // by when all of the set was made.
       expect(run.stderr).toContain("index.json could not be read (EISDIR)");
+      expect(run.stderr).toMatch(/rename '[^']*index\.json\.part' -> '[^']*index\.json'/);
       expect(Object.keys(tree(art))).toEqual(["index.json", "index.json/in the way"]);
       expect(readdirSync(scratch)).toEqual([]);
     } finally {

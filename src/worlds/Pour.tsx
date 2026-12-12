@@ -455,7 +455,8 @@ export function Pour() {
       fluid.force(x * 0.5 + 0.5, y * 0.5 + 0.5, 260, 0, 0.012, true);
     };
     // The dimension shift: the whole tray is spun round its middle, and the next painting pours
-    // in over a second and a half instead of seven (one already pouring speeds up to that).
+    // in over a second and a half instead of seven. One already pouring goes on at that rate:
+    // what is left of it takes that share of the second and a half.
     const shift = () => {
       const r = run.current;
       for (let i = 0; i < 8; i++) {

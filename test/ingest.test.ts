@@ -10,9 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { headerSize, make } from "../src/ingest";
 
-/** A blob that says it is `size` bytes without holding them: reading any of it throws. */
+/** How many times a `sized` blob has been read from. */
+let reads = 0;
+/** A blob that says it is `size` bytes without holding them: reading any of it is counted, and throws. */
 const sized = (size: number) => {
   const read = (): never => {
+    reads++;
     throw new Error("this picture was read");
   };
   return new (class extends Blob {
@@ -49,9 +52,11 @@ test("a picture whose header claims more than 100 megapixels is skipped, not dec
 });
 
 test("a file over 64 MiB is skipped without being read; one of 64 MiB is read", async () => {
-  expect(await said([sized(64 * MiB + 1)])).toBe(SKIPPED);
+  reads = 0;
+  expect([await said([sized(64 * MiB + 1)]), reads]).toEqual([SKIPPED, 0]);
   // Read, which this stand-in refuses: the header is then unknown, and the picture goes to the decoder.
   expect(await said([sized(64 * MiB)])).toBe(DECODED);
+  expect(reads).toBeGreaterThan(0);
 });
 
 test("a drop of more than 512 MiB in all is refused before anything is read; 512 MiB is not", async () => {

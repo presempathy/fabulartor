@@ -100,12 +100,16 @@ function running(pid) {
   }
 }
 
-/** The process number a lock file holds; NaN when there is no such file. */
+/**
+ * The process number a lock file holds; NaN when there is no such file. One that is there and
+ * cannot be read is not a free lock: that is an error, which names the file and the reason.
+ */
 function holder(file) {
   try {
     return Number(readFileSync(file, "utf8"));
-  } catch {
-    return NaN;
+  } catch (error) {
+    if (error.code === "ENOENT") return NaN;
+    throw new Error(`${file} could not be read (${error.code})`, { cause: error });
   }
 }
 
@@ -115,6 +119,8 @@ function holder(file) {
  * at all, and no build reads one half made. One left by a build that was killed is taken away
  * by a rename, which only one of the builds that find it can do; if what that took turns out to
  * be a running build's (one that got there first and locked again), it is put back.
+ * Any other failure ends the run, its own lock file removed. A lock it took and could not put
+ * back stays under the name it was moved to, which the error gives.
  */
 function lock() {
   mkdirSync(OUT, { recursive: true });
@@ -125,39 +131,51 @@ function lock() {
     process.exit(1);
   };
   const busy = (pid) => stop(`another art build is running here (pid ${pid}, ${LOCK})`);
-  writeFileSync(mine, `${process.pid}\n`);
-  for (let tries = 0; tries < 4; tries++) {
-    try {
-      linkSync(mine, LOCK);
-      rmSync(mine);
-      return;
-    } catch (error) {
-      if (error.code !== "EEXIST") {
-        rmSync(mine, { force: true });
+  try {
+    writeFileSync(mine, `${process.pid}\n`);
+    for (let tries = 0; tries < 4; tries++) {
+      try {
+        linkSync(mine, LOCK);
+        rmSync(mine);
+        return;
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+      const pid = holder(LOCK);
+      if (running(pid)) busy(pid);
+      const dead = `${mine}.dead`;
+      try {
+        renameSync(LOCK, dead);
+      } catch (error) {
+        if (error.code === "ENOENT") continue; // another build took it away first
         throw error;
       }
-    }
-    const pid = holder(LOCK);
-    if (running(pid)) busy(pid);
-    const dead = `${mine}.dead`;
-    try {
-      renameSync(LOCK, dead);
-    } catch (error) {
-      if (error.code === "ENOENT") continue; // another build took it away first
-      rmSync(mine, { force: true });
-      throw error;
-    }
-    const taken = holder(dead);
-    if (running(taken)) {
+      // A running build's goes back by a link, which leaves alone a lock a third build has made
+      // meanwhile (EEXIST: that one's stands). If the link fails otherwise, or what was taken
+      // cannot be read, it goes back by its name: it may be a build's only lock. If that fails
+      // too, the error says so, and carries the failure that came first.
+      let taken;
+      let alive = false;
       try {
-        linkSync(dead, LOCK);
-      } catch {
-        // locked again meanwhile by a third build: that one's stands
+        taken = holder(dead);
+        alive = running(taken);
+        if (alive) linkSync(dead, LOCK);
+      } catch (error) {
+        if (error.code !== "EEXIST") {
+          try {
+            renameSync(dead, LOCK);
+          } catch (back) {
+            throw new Error(`${dead} could not be put back as ${LOCK} (${back.code})`, { cause: error });
+          }
+          throw error;
+        }
       }
       rmSync(dead, { force: true });
-      busy(taken);
+      if (alive) busy(taken);
     }
-    rmSync(dead, { force: true });
+  } catch (error) {
+    rmSync(mine, { force: true });
+    throw error;
   }
   stop(`${LOCK} keeps changing hands: other art builds are starting here, so this one stops`);
 }
@@ -201,7 +219,14 @@ process.on("exit", () => {
     rmSync(join(OUT, "index.json.part"), { force: true });
     rmSync(SET, { recursive: true, force: true });
   }
-  if (holder(LOCK) === process.pid) rmSync(LOCK, { force: true });
+  // A lock that cannot be read is not known to be this run's, and stays.
+  let held;
+  try {
+    held = holder(LOCK);
+  } catch {
+    held = NaN;
+  }
+  if (held === process.pid) rmSync(LOCK, { force: true });
 });
 // This run's own scratch folder for its tiles.
 WORK = mkdtempSync(join(tmpdir(), "fabulartor-art-"));

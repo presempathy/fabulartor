@@ -18,6 +18,8 @@ let prompt: { grant: (stream: object) => void; refuse: (error: Error) => void };
 /** The waits the page has started and not given up (its two seconds for the sound to run); `ring` ends them. */
 const waits = new Map<number, () => void>();
 let waited = 0;
+/** How long each of those waits was asked to be, in milliseconds. */
+let delays: number[] = [];
 const ring = () => {
   const due = [...waits.values()];
   waits.clear();
@@ -41,7 +43,7 @@ afterAll(() => {
 g.window = {
   innerWidth: 800,
   innerHeight: 600,
-  setTimeout: (done: () => void) => (waits.set(++waited, done), waited),
+  setTimeout: (done: () => void, delay: number) => (waits.set(++waited, done), delays.push(delay), waited),
   clearTimeout: (wait: number) => void waits.delete(wait),
   addEventListener: () => undefined,
   removeEventListener: () => undefined,
@@ -109,11 +111,13 @@ test("a microphone whose sound is still not running after two seconds, or fails 
   const detach = attachInputs();
   for (const end of [() => ring(), () => contexts[0].fail(new Error("the sound could not start"))]) {
     contexts = [];
+    delays = [];
     warn.mockClear();
     const mic = track();
     const on = toggleMic();
     prompt.grant(streamOf(mic));
     await turn();
+    expect(delays).toEqual([2000]);
     end();
     expect(await on).toBe(false);
     expect([useUi.getState().mic, mic.stopped, contexts.map((c) => c.closed), waits.size]).toEqual([false, true, [true], 0]);

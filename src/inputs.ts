@@ -265,16 +265,21 @@ type Askable = { requestPermission?: () => Promise<"granted" | "denied"> };
 
 /**
  * One sensor's answer: "granted" where nothing needs asking; "denied" for a refusal, a failure,
- * or a browser that has no such sensor.
+ * or a browser that has no such sensor. A failure (a request made outside a tap, say) is said
+ * in the console, since it is not the visitor's answer.
  */
 function askFor(sensor: unknown): Promise<"granted" | "denied"> {
+  const failed = (error: unknown) => {
+    console.warn("fabulartor: a motion sensor could not be asked for", error);
+    return "denied" as const;
+  };
   try {
     if (sensor == null) return Promise.resolve("denied");
     const request = (sensor as Askable).requestPermission;
     if (!request) return Promise.resolve("granted");
-    return request.call(sensor).catch(() => "denied" as const);
-  } catch {
-    return Promise.resolve("denied");
+    return request.call(sensor).catch(failed);
+  } catch (error) {
+    return Promise.resolve(failed(error));
   }
 }
 
