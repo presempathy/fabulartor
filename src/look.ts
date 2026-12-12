@@ -63,6 +63,34 @@ export function touchAt(point: Spot, frame: Frame, showing: Showing, by: Toucher
 export const movedFrom = (rest: Spot | null, pointer: Spot): boolean => rest === null || pointer.x !== rest.x || pointer.y !== rest.y;
 
 /**
+ * How a piece just hung is seen: whole, from its middle, with no trace on it, led by nobody and
+ * waiting on no pointer. Nothing of the piece before it carries over, whatever was asked for
+ * while its picture was on its way.
+ */
+export const hungWhole = () => ({ zoom: 1, want: 1, at: { x: 0.5, y: 0.5 }, aim: { x: 0.5, y: 0.5 }, trace: -1, led: false, rest: null as Spot | null });
+
+/** What the look holds of the piece it shows: which it is, its striking spots, the one last gone into, and how it is seen. */
+export type Held = ReturnType<typeof hungWhole> & { piece: number; spots: Spot[]; spot: number };
+
+/**
+ * Takes up the piece now in the look's slot, if it is another than the one held: its striking
+ * spots are found (`spots`), none of them gone into yet, and it is seen whole. While its picture
+ * was awaited the spots held were still the last piece's, so nothing asked for in that wait (to
+ * go into one of them, to trace from it) is carried over. Says whether it was another piece.
+ * The spots are found before anything held is changed, so a piece whose spots cannot be found
+ * is not half taken up: what is held stays as it was, and the piece is tried again.
+ */
+export function arrives(held: Held, piece: number, spots: () => Spot[]): boolean {
+  if (piece === held.piece) return false;
+  const found = spots();
+  held.piece = piece;
+  held.spots = found;
+  held.spot = -1;
+  Object.assign(held, hungWhole());
+  return true;
+}
+
+/**
  * A spot of a piece's square tile as a spot of the piece. The tile is the middle of the piece cut
  * square (scripts/art.mjs, ingest.ts), so of a piece `aspect` wide for its height it shows the
  * middle 1/aspect across, or the middle `aspect` up.
@@ -81,10 +109,10 @@ const APART = 0.22;
  * texture keeps them), `width` by `height`. Where the picture is only a part of the piece (its
  * tile), `onPiece` says where on the piece a spot of it lies: the spots come back as places on
  * the piece and are kept APART there, where the zoom goes. A picture with nothing in it, or
- * whose pixels are not all there, has its middle alone.
+ * whose pixels are not all there, has its middle alone, as a place on the piece like the rest.
  */
 export function salientSpots(rgba: ArrayLike<number>, width: number, height: number, count: number, onPiece: (spot: Spot) => Spot = (spot) => spot): Spot[] {
-  if (rgba.length < width * height * 4) return [{ x: 0.5, y: 0.5 }];
+  if (rgba.length < width * height * 4) return [onPiece({ x: 0.5, y: 0.5 })];
   const n = CELLS * CELLS;
   const [pixels, colour, light, lightSquared] = [new Float64Array(n), new Float64Array(n), new Float64Array(n), new Float64Array(n)];
   for (let y = 0; y < height; y++) {
@@ -113,7 +141,7 @@ export function salientSpots(rgba: ArrayLike<number>, width: number, height: num
     const spot = onPiece({ x: ((cell % CELLS) + 0.5) / CELLS, y: (Math.floor(cell / CELLS) + 0.5) / CELLS });
     if (spots.every((other) => Math.hypot(spot.x - other.x, spot.y - other.y) >= APART)) spots.push(spot);
   }
-  return spots.length ? spots : [{ x: 0.5, y: 0.5 }];
+  return spots.length ? spots : [onPiece({ x: 0.5, y: 0.5 })];
 }
 
 /**

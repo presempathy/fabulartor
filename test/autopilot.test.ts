@@ -6,14 +6,16 @@
 // asked to do.
 import { expect, test } from "bun:test";
 import { Color } from "three";
-import { Autopilot, candidates, drive, mostColourful, worldFor, type Hands, type Now, type Rgb } from "../src/autopilot";
+import { Autopilot, candidates, drive, hungAt, mostColourful, worldFor, type Hands, type Now, type Rgb } from "../src/autopilot";
 import { Pilot } from "../src/fly";
 import type { Spot } from "../src/look";
-import { colourRead, DOORS, ELEMENTS, elementOf, on, S, tap, whereToRead } from "../src/state";
+import { colourRead, DOORS, ELEMENTS, elementOf, on, S, tap, whereToRead, WORLD_NAMES } from "../src/state";
 
 const GREY: Rgb = { r: 0.5, g: 0.5, b: 0.5 };
 const PIECE = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
 const FRAME = 0.1;
+/** A stretch of the made-up clock, which is a sum of FRAMEs, to the thousandth of a second. */
+const seconds = (span: number) => Math.round(span * 1000) / 1000;
 
 /** A site with nobody at it: what the autopilot is told each frame, and a record of what it did. */
 function rig(colourAt: (at: Spot) => Rgb | null = () => GREY) {
@@ -75,7 +77,7 @@ test("at the look its beats come in order, each of four to eight seconds: in, th
   const site = rig();
   site.until("go fold", 60);
   expect(site.whats()).toEqual(["show zoom", "show trace", "show back", "tap", "go fold"]);
-  const gaps = site.did.slice(1).map((d, i) => d.at - site.did[i].at);
+  const gaps = site.did.slice(1).map((d, i) => seconds(d.at - site.did[i].at));
   for (const gap of gaps) {
     expect(gap).toBeGreaterThanOrEqual(4);
     expect(gap).toBeLessThanOrEqual(8);
@@ -104,9 +106,11 @@ test("the places it tries are on the piece where one hangs, on the window otherw
     const on = candidates(round, PIECE);
     expect(on).toHaveLength(8);
     for (const at of on) {
-      // The piece is given in the window's 0..1; places are in the pointer's -1..1.
-      expect(Math.abs((at.x * 0.5 + 0.5 - PIECE.x) / PIECE.w)).toBeLessThan(1);
-      expect(Math.abs((at.y * 0.5 + 0.5 - PIECE.y) / PIECE.h)).toBeLessThan(1);
+      // The piece is given in the window's 0..1, its w and h being half its width and height;
+      // places are in the pointer's -1..1. Well inside its edge: no more than 0.85 of the way
+      // out from its middle (a rounding's worth is allowed for).
+      expect(Math.abs((at.x * 0.5 + 0.5 - PIECE.x) / PIECE.w)).toBeLessThanOrEqual(0.85 + 1e-9);
+      expect(Math.abs((at.y * 0.5 + 0.5 - PIECE.y) / PIECE.h)).toBeLessThanOrEqual(0.85 + 1e-9);
     }
     const loose = candidates(round, null);
     expect(loose).toHaveLength(8);
@@ -168,8 +172,8 @@ test("elsewhere it touches twice and comes home, where another piece hangs, and 
   // The look hangs another piece each time it is come to (worlds/Look.tsx): nothing is asked of it but to go in.
   expect(site.whats().slice(8)).toEqual(["show zoom"]);
   const [home, zoom] = site.did.slice(-2);
-  expect(zoom.at - home.at).toBeGreaterThanOrEqual(4);
-  expect(zoom.at - home.at).toBeLessThanOrEqual(8);
+  expect(seconds(zoom.at - home.at)).toBeGreaterThanOrEqual(4);
+  expect(seconds(zoom.at - home.at)).toBeLessThanOrEqual(8);
 });
 
 test("a visitor who takes over elsewhere, comes to the look and stops is shown the piece they came to, from the start", () => {
@@ -188,7 +192,7 @@ test("a visitor who takes over elsewhere, comes to the look and stops is shown t
   expect(site.whats().slice(done)).toEqual(["show zoom", "show trace", "show back", "tap", "go fold"]);
 });
 
-test("asked for a world while another change is under way, it asks again", () => {
+test("a world it asked for that does not come is asked for again", () => {
   const site = rig();
   site.until("go fold", 60);
   site.until("go fold", 9);
@@ -199,7 +203,8 @@ test("the visitor's first move takes everything back at once, and it starts over
   const site = rig();
   site.until("show back", 60);
   // Into the touch: asking the glass about a place.
-  while (!site.held.probe) site.frame();
+  for (let i = 0; i < 100 && !site.held.probe; i++) site.frame();
+  expect(site.held.probe).not.toBeNull();
   site.now.idle = 0;
   site.frame();
   expect(site.whats().slice(-1)).toEqual(["show yours"]);
@@ -245,6 +250,7 @@ function withState(body: () => void): void {
   const plain = ["idle", "melt", "world", "pulse", "t", "steering", "strafe", "aiming", "probing", "probeAsk", "hoverAsk"] as const;
   const keep = Object.fromEntries(plain.map((name) => [name, S[name]]));
   const vectors = { pointer: S.pointer.clone(), aim: S.aim.clone(), probe: S.probe.clone(), uv: S.touch.uv.clone() };
+  const hung = S.piece.clone();
   const colours = { hover: S.hover.clone(), touched: S.touch.color.clone() };
   const touch = { age: S.touch.age, element: S.touch.element };
   try {
@@ -255,22 +261,41 @@ function withState(body: () => void): void {
     S.aim.copy(vectors.aim);
     S.probe.copy(vectors.probe);
     S.touch.uv.copy(vectors.uv);
+    S.piece.copy(hung);
     S.hover.copy(colours.hover);
     S.touch.color.copy(colours.touched);
     Object.assign(S.touch, touch);
   }
 }
 
-test("everything of the shared state these tests touch is put back, the pointer too", () => {
-  const before = JSON.stringify([S.pointer.toArray(), S.probe.toArray(), S.hover.toArray(), S.touch.color.toArray(), S.touch.element, S.probing, S.probeAsk, S.hoverAsk, S.idle]);
+test("everything of the shared state these tests touch is put back: the pointer, the last touch and the piece's frame too", () => {
+  const all = () =>
+    JSON.stringify([
+      S.pointer.toArray(),
+      S.probe.toArray(),
+      S.piece.toArray(),
+      S.hover.toArray(),
+      [S.touch.uv.toArray(), S.touch.age, S.touch.color.toArray(), S.touch.element],
+      [S.probing, S.probeAsk, S.hoverAsk, S.idle, S.pulse],
+    ]);
+  // What this test sets up for itself is put back the same way, by the outer of two.
   withState(() => {
-    S.pointer.set(0.9, 0.9);
-    S.probe.set(-0.4, 0.1);
-    S.hover.setRGB(0.2, 0.9, 0.1);
-    Object.assign(S, { probing: true, probeAsk: 12, hoverAsk: 12, idle: 77 });
-    tap(0.1, 0.1);
+    // Not the values a touch leaves, so that one left standing shows.
+    S.touch.uv.set(0.25, 0.75);
+    S.touch.age = 3;
+    S.pulse = 0;
+    const before = all();
+    withState(() => {
+      S.pointer.set(0.9, 0.9);
+      S.probe.set(-0.4, 0.1);
+      S.piece.set(0.5, 0.52, 0.2, 0.3);
+      S.hover.setRGB(0.2, 0.9, 0.1);
+      Object.assign(S, { probing: true, probeAsk: 12, hoverAsk: 12, idle: 77 });
+      tap(0.1, 0.1);
+      expect(all()).not.toBe(before);
+    });
+    expect(all()).toBe(before);
   });
-  expect(JSON.stringify([S.pointer.toArray(), S.probe.toArray(), S.hover.toArray(), S.touch.color.toArray(), S.touch.element, S.probing, S.probeAsk, S.hoverAsk, S.idle])).toBe(before);
 });
 
 test("a touch not made by the visitor is a touch like theirs, says whose it is, and leaves their idleness alone", () => {
@@ -304,13 +329,18 @@ test("a touch not made by the visitor is a touch like theirs, says whose it is, 
 test("the glass reads the place the autopilot asks about, not the pointer, and drops an answer nobody is waiting for", () => {
   withState(() => {
     S.pointer.set(0.9, 0.9);
-    Object.assign(S, { probing: false, probeAsk: 0, hoverAsk: 0 });
-    S.hover.setRGB(0.5, 0.5, 0.5);
+    Object.assign(S, { probing: false, probeAsk: 0 });
     expect(whereToRead()).toEqual({ x: 0.9, y: 0.9, ask: 0 });
     // The autopilot asks about a place of its own: that is where the glass reads, for that ask.
     Object.assign(S, { probing: true, probeAsk: 7 });
     S.probe.set(-0.3, 0.2);
     expect(whereToRead()).toEqual({ x: -0.3, y: 0.2, ask: 7 });
+    // A read of the pointer's place that was on its way when it asked is not the colour there:
+    // the colour held, and the ask it answered, stay as they were.
+    S.hover.setRGB(0.5, 0.5, 0.5);
+    S.hoverAsk = 0;
+    colourRead(0, 0.9, 0.9, 0.1);
+    expect([S.hover.toArray(), S.hoverAsk]).toEqual([[0.5, 0.5, 0.5], 0]);
     colourRead(7, 0.1, 0.8, 0.9);
     expect([S.hover.toArray(), S.hoverAsk]).toEqual([[0.1, 0.8, 0.9], 7]);
     // It has gone on to another place by the time an answer for the last one comes.
@@ -321,7 +351,7 @@ test("the glass reads the place the autopilot asks about, not the pointer, and d
     S.probing = false;
     colourRead(8, 1, 0, 0);
     expect([S.hover.toArray(), S.hoverAsk]).toEqual([[0.1, 0.8, 0.9], 7]);
-    // The pointer's own colour is always taken.
+    // Nobody asking, the pointer's own colour is taken.
     expect(whereToRead()).toEqual({ x: 0.9, y: 0.9, ask: 0 });
     colourRead(0, 0.2, 0.3, 0.4);
     expect([S.hover.toArray(), S.hoverAsk]).toEqual([[0.2, 0.3, 0.4], 0]);
@@ -391,7 +421,7 @@ test("the page's autopilot asks the glass about its own places, touches as itsel
   });
 });
 
-test("a colour the glass read before the autopilot asked, or too late, is never taken for the place it asks about", () => {
+test("an answer that comes too late is dropped, and a touch on a place never answered takes the colour last read", () => {
   withState(() => {
     const taps: { at: [number, number]; colour: number[] }[] = [];
     const off = on("tap", (x, y) => void taps.push({ at: [x, y], colour: S.hover.toArray() }));
@@ -409,11 +439,58 @@ test("a colour the glass read before the autopilot asked, or too late, is never 
         for (const read of late.filter((read) => read.due === i)) colourRead(read.ask, 0.1, 0.9, 0.1);
         drive(0.05);
       }
-      // No place was ever answered: it touches the first it tried, and no late colour was kept.
+      // No place was ever answered, and no late colour was kept: it touches the first place it
+      // tried (a touch whose colour was never read, as the made-up hands above are told), and the
+      // page gives that touch the colour last read, which is still the pointer's.
       expect(late.length).toBe(8);
       expect(taps).toEqual([{ at: first[0], colour: [1, 0, 0.2] }]);
     } finally {
       off();
     }
+  });
+});
+
+test("a piece hangs for the autopilot only at the look, and only while its frame has a width", () => {
+  const frame = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
+  expect(hungAt("look", frame)).toEqual(frame);
+  expect(hungAt("look", { ...frame, w: 0 })).toBeNull();
+  // A frame the look left behind is no piece anywhere else.
+  for (const here of ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const) expect(hungAt(here, frame)).toBeNull();
+});
+
+test("away from the look the page's autopilot tries places on the window, whatever frame is left in the shared state", () => {
+  withState(() => {
+    // The gallery, whichever number it has in this build: no piece hangs there to be seen whole.
+    const gallery = WORLD_NAMES.indexOf("gallery");
+    expect(gallery).toBeGreaterThanOrEqual(0);
+    Object.assign(S, { idle: 60, melt: 0, world: gallery });
+    // The frame a look left behind: 0.3 to 0.7 of the window across, 0.22 to 0.82 up it.
+    const left = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
+    S.piece.set(left.x, left.y, left.w, left.h);
+    const asked: Spot[] = [];
+    let taps = 0;
+    const off = on("tap", () => void taps++);
+    try {
+      for (let i = 0; i < 600 && taps === 0; i++) {
+        const { x, y, ask } = whereToRead();
+        if (S.probing) {
+          if (!asked.some((at) => at.x === x && at.y === y)) asked.push({ x, y });
+          colourRead(ask, 0.4, 0.4, 0.45);
+        }
+        drive(0.05);
+      }
+    } finally {
+      off();
+    }
+    expect(asked).toHaveLength(8);
+    // Whichever round of touches this is for the page's autopilot, the places are the window's:
+    // within the middle of it, and not all on that frame (of eight spread across the window, at
+    // least one lies beyond the frame's side edges, which reach 0.4 of the way out).
+    for (const at of asked) {
+      expect(Math.abs(at.x)).toBeLessThanOrEqual(0.75);
+      expect(Math.abs(at.y)).toBeLessThanOrEqual(0.7);
+    }
+    const beside = (at: Spot) => Math.abs(at.x * 0.5 + 0.5 - left.x) > left.w || Math.abs(at.y * 0.5 + 0.5 - left.y) > left.h;
+    expect(asked.some(beside)).toBe(true);
   });
 });

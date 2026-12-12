@@ -10,7 +10,8 @@
 // across it, and the lines it passes light in the piece's colours and stay a while.
 //   wheel / pinch / arrows up, down: into the piece and back out
 //   pointer, while in: moves what shows       tap the piece: its contours light from the touch
-//   tap beside it, or space: another piece    circle the pointer: what is round it turns
+//   tap beside it, or a shift (space, the shift button, a shake): another piece
+//   circle the pointer: what is round it turns
 //   letters a, i: the rings flow faster, slower; b, j: closer, wider; c, k: the piece's lines
 // Asked to show the piece (the "show" event, the autopilot's), it goes into the piece's striking
 // spots in turn, traces it from the one it is at, and draws back; told the visitor is back, it
@@ -20,7 +21,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Color, ShaderMaterial, Vector2, Vector4 } from "three";
 import { bank, N_COLOR, paletteOf } from "../art";
 import { COMMON, FULLSCREEN_VERT, glsl } from "../glsl";
-import { frameOf, fromTile, movedFrom, salientSpots, touchAt, TRACE, traceEnds, windowOf, type Frame, type Spot } from "../look";
+import { arrives, frameOf, fromTile, hungWhole, movedFrom, salientSpots, touchAt, TRACE, traceEnds, windowOf, type Frame, type Spot } from "../look";
 import { nextPiece, setPalette, Slot } from "../slots";
 import { clamp, damp, on, S } from "../state";
 import { FullscreenTriangle } from "./parts";
@@ -222,14 +223,12 @@ export function Look() {
     const u = material.uniforms;
     const dt = S.dt;
 
-    // A new piece: its colours are what is round it, and its striking spots are found.
-    if (slot.piece !== s.piece) {
-      s.piece = slot.piece;
+    // A new piece: its striking spots are found and it comes up whole (arrives, look.ts), and
+    // its colours are what is round it.
+    if (arrives(s, slot.piece, () => spotsOf(slot.piece, slot.aspect))) {
       setPalette(s.piece);
       const colours = paletteOf(s.piece);
       (u.uPal.value as Color[]).forEach((colour, i) => colour.set(colours[i % colours.length]));
-      s.spots = spotsOf(s.piece, slot.aspect);
-      s.spot = -1;
     }
 
     // One piece gives way to the next: down, the next picture awaited, and up. A piece whose
@@ -244,12 +243,7 @@ export function Look() {
         s.leaving = false;
         s.wanted = nextPiece();
         slot.set(s.wanted);
-        s.zoom = s.want = 1;
-        s.at = { x: 0.5, y: 0.5 };
-        s.aim = { x: 0.5, y: 0.5 };
-        s.trace = -1;
-        s.led = false;
-        s.rest = null;
+        Object.assign(s, hungWhole());
       }
     } else if (here) {
       s.shown = Math.min(1, s.shown + dt / 0.7);

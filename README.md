@@ -157,14 +157,18 @@ README describes it. A clear site is the same engine made for seeing the art as 
 | Guides out at once | Three, two on a phone. | Two, one on a phone. |
 
 **The look** (`src/worlds/Look.tsx`) hangs one piece flat, whole and in its own shape, with
-rings in the piece's colours round it. The wheel, a pinch or the up and down arrows go into the
-piece and back out, up to four times closer, and the frame never shows anything but the piece;
-while in, the pointer moves what shows. A touch on the piece lights its own contours, spreading
-from the touch. A touch beside it, or Space, hangs the next piece. Over the hung piece the glass
-bends nothing, and its paint, its drift of the colours apart, its bleed of the frame before and
-what a touch leaves are a third as strong. That holds while the look is at rest: as one world
-melts into the next, and for the moment a shift of dimension jolts the glass, the glass is its
-whole self over the piece too.
+rings in the piece's colours round it. The wheel, a pinch on a touch screen or the up and down
+arrows go into the piece and back out, up to four times closer, and the frame never shows
+anything but the piece; while in, the pointer moves what shows. A touch on the piece lights its
+own contours, spreading from the touch. A touch beside it hangs the next piece, and so does a
+shift of dimension (Space, the shift button, a shake): at the look that is what a shift is. Over
+the hung piece the glass bends nothing, and its paint, its drift of the colours apart, its bleed
+of the frame before and what a touch leaves are a third as strong. That holds while the look is
+at rest. As one world melts into the next the glass is its whole self over the piece too, and
+for the moment a shift of dimension jolts it, seven tenths of it come back there at the jolt's
+height, less as the jolt fades. The eye is not one of those treatments:
+where the pointer rests on the piece it opens as it does in the gallery, and shows the piece's
+edges as ink.
 
 **The autopilot** (`src/autopilot.ts`) begins once the visitor has done nothing for 6 seconds
 and stops at their first move, leaving what shows as it stands: a piece gone into stays where it
@@ -214,9 +218,9 @@ Each file starts with what the world is and what each input does in it.
 | Circle the pointer | Twists, rolls or winds whatever can turn. |
 | Shake the pointer or the phone | Kaleidoscope, and a shift. |
 | Letters | Each turns one of eight dials; every world wires the dials to different things. `y` stills them, `z` scrambles them. |
-| Space, Enter | Shift dimension inside this world; go to another world. |
+| Space, Enter | Shift dimension inside this world (at the look, a shift hangs the next piece); go to another world. |
 | Tab | Another way of seeing: painted, lines, heat. Shift+Tab reaches the buttons, and Tab then moves between them. |
-| 1 to 6 | The six worlds. On a clear site 1 is the look and 2 to 7 are the six. |
+| 1 to 6, or 1 to 7 on a clear site | A world by its number. On a wild site 1 to 6 are the six worlds; on a clear site 1 is the look and 2 to 7 are the six. |
 | Escape, or typing `zoom back camera` | Out to the gallery, where a picture of the world you left now hangs. |
 | Microphone (the "listen" button) | Bass swells things, a held note tints the picture and lifts the guides, a sudden sound kicks. Sound is measured on the device and sent nowhere. |
 | Tilt (phones) | Paint runs downhill; the view rolls. |

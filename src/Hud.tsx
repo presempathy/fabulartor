@@ -59,7 +59,7 @@ export const SENSES: [string, string][] = [
   ["tab", "another way of seeing: painted, lines, heat (shift+tab reaches the buttons)"],
   [`1 to ${WORLD_NAMES.length}`, WORLD_NAMES.join(", ")],
   ...(WORLD_NAMES.includes("look")
-    ? ([["the look", "one piece, whole. The wheel or a pinch goes into it, a touch lights its own lines, a touch beside it hangs another. Left alone, the site shows you the art itself"]] as [string, string][])
+    ? ([["the look", "one piece, whole. The wheel or a pinch on a touch screen goes into it, a touch lights its own lines, a touch beside it or a shift (space, the shift button, a shake) hangs another. Left alone, the site shows you the art itself"]] as [string, string][])
     : []),
   ["escape", "zoom back, camera: out to the gallery, where a picture of where you were now hangs"],
   ["listen", "bass swells it, a held note tints it and lifts the guides, a clap kicks it"],

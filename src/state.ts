@@ -134,8 +134,11 @@ export const S = {
   /** The piece the visitor last chose (by diving into it or touching its colour), or -1. */
   focus: -1,
   /**
-   * Where a piece hangs to be seen whole (the look world's): its middle and half its width and
-   * height, each 0..1 of the window; no width where none hangs. Over it the glass is calmer.
+   * Where the look world hangs its piece to be seen whole: its middle and half its width and
+   * height, each 0..1 of the window. It has a width for as long as the look is the world showing,
+   * between one piece and the next too, and none in any other world. Over it the glass is calmer
+   * while the look is at rest: not as one world melts into the next, and less for the moment a
+   * shift jolts it (uCalm in Post.tsx).
    */
   piece: new Vector4(0.5, 0.5, 0, 0),
   /** The picture the page showed one frame ago: the site, hung inside itself. */
@@ -215,12 +218,14 @@ export function whereToRead(): { x: number; y: number; ask: number } {
 }
 
 /**
- * The colour the glass read for `ask`. One read for the autopilot is kept only while that ask
- * is still the one it waits on: an answer that comes after it has gone on to another place, or
- * stopped asking, is the colour neither of that place nor of the pointer's.
+ * The colour the glass read for `ask`. It is kept only if that is the ask being waited on now
+ * (whereToRead's): the autopilot's while it asks about a place, the pointer's (0) otherwise. An
+ * answer that comes after the autopilot has gone on to another place or stopped asking, and a
+ * read of the pointer's place still on its way when the autopilot began, are the colour of
+ * neither the place asked about nor the pointer's.
  */
 export function colourRead(ask: number, r: number, g: number, b: number): void {
-  if (ask !== 0 && !(S.probing && S.probeAsk === ask)) return;
+  if (ask !== (S.probing ? S.probeAsk : 0)) return;
   S.hover.setRGB(r, g, b);
   S.hoverAsk = ask;
 }
