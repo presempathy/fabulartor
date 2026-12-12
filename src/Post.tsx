@@ -19,9 +19,10 @@
 // keeps a third of the rest: the drift of the colours apart, the frame before bleeding through,
 // the paint, and what a touch leaves (its glow, its negative, its flood of light). Its bending
 // comes back gradually from the piece's edge outward, so that edge is not dragged about. A melt
-// between worlds takes the piece with it like everything else, and so, for the moment it lasts,
-// does the jolt of a dimension shift. The eye is not one of those treatments: where the pointer
-// rests on the piece it opens as it does anywhere.
+// between worlds takes the piece with it like everything else; the jolt of a dimension shift
+// brings seven tenths of the glass back over it at its height, less as it fades (uCalm). The eye
+// is not one of those treatments: where the pointer rests on the piece it opens as it does
+// anywhere.
 // The finished frame is handed back to the worlds (S.self) to hang as a picture of the site.
 import { useFrame, useThree } from "@react-three/fiber";
 import { BloomEffect, EffectComposer, EffectPass, Pass, RenderPass } from "postprocessing";
@@ -57,7 +58,7 @@ uniform vec3 uTint;
 uniform float uTime, uAspect, uMelt, uFeedback, uFbZoom, uFbRot, uKaleido, uSegments, uSwirl, uSplit, uHue, uGrain, uInvert;
 uniform float uFlood, uNegative, uRing, uKnee;
 uniform vec4 uPiece;   // a piece hung to be seen: its middle, half its width and height (0..1); no width for none
-uniform float uCalm;   // how far the glass keeps off it (0 while one world melts into the next; less while a shift jolts it)
+uniform float uCalm;   // how far the glass keeps off it: 1 at rest, 0 while one world melts into the next, 0.3 at the height of a shift's jolt
 varying vec2 vUv;
 ${COMMON}
 

@@ -146,6 +146,9 @@ test("a piece just hung is seen whole: nothing of the one before it carries over
   const first = hungWhole();
   first.aim.x = 0.9;
   first.at.y = 0.1;
+  // Where it is going and where it is are two places, moved apart.
+  expect(first.at).not.toBe(first.aim);
+  expect([first.at.x, first.aim.y]).toEqual([0.5, 0.5]);
   expect(hungWhole()).toEqual({ zoom: 1, want: 1, at: middle, aim: middle, trace: -1, led: false, rest: null });
 });
 

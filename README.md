@@ -164,8 +164,9 @@ own contours, spreading from the touch. A touch beside it hangs the next piece, 
 shift of dimension (Space, the shift button, a shake): at the look that is what a shift is. Over
 the hung piece the glass bends nothing, and its paint, its drift of the colours apart, its bleed
 of the frame before and what a touch leaves are a third as strong. That holds while the look is
-at rest: as one world melts into the next, and for the moment a shift of dimension jolts the
-glass, the glass is its whole self over the piece too. The eye is not one of those treatments:
+at rest. As one world melts into the next the glass is its whole self over the piece too, and
+for the moment a shift of dimension jolts it, seven tenths of it come back there at the jolt's
+height, less as the jolt fades. The eye is not one of those treatments:
 where the pointer rests on the piece it opens as it does in the gallery, and shows the piece's
 edges as ink.
 

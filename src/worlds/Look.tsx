@@ -10,7 +10,8 @@
 // across it, and the lines it passes light in the piece's colours and stay a while.
 //   wheel / pinch / arrows up, down: into the piece and back out
 //   pointer, while in: moves what shows       tap the piece: its contours light from the touch
-//   tap beside it, or space: another piece    circle the pointer: what is round it turns
+//   tap beside it, or a shift (space, the shift button, a shake): another piece
+//   circle the pointer: what is round it turns
 //   letters a, i: the rings flow faster, slower; b, j: closer, wider; c, k: the piece's lines
 // Asked to show the piece (the "show" event, the autopilot's), it goes into the piece's striking
 // spots in turn, traces it from the one it is at, and draws back; told the visitor is back, it

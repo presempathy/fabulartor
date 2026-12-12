@@ -9,7 +9,7 @@ import { Color } from "three";
 import { Autopilot, candidates, drive, hungAt, mostColourful, worldFor, type Hands, type Now, type Rgb } from "../src/autopilot";
 import { Pilot } from "../src/fly";
 import type { Spot } from "../src/look";
-import { colourRead, DOORS, ELEMENTS, elementOf, on, S, tap, whereToRead } from "../src/state";
+import { colourRead, DOORS, ELEMENTS, elementOf, on, S, tap, whereToRead, WORLD_NAMES } from "../src/state";
 
 const GREY: Rgb = { r: 0.5, g: 0.5, b: 0.5 };
 const PIECE = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
@@ -107,10 +107,10 @@ test("the places it tries are on the piece where one hangs, on the window otherw
     expect(on).toHaveLength(8);
     for (const at of on) {
       // The piece is given in the window's 0..1, its w and h being half its width and height;
-      // places are in the pointer's -1..1. Well inside its edge: no more than nine tenths of
-      // the way out from its middle.
-      expect(Math.abs((at.x * 0.5 + 0.5 - PIECE.x) / PIECE.w)).toBeLessThanOrEqual(0.9);
-      expect(Math.abs((at.y * 0.5 + 0.5 - PIECE.y) / PIECE.h)).toBeLessThanOrEqual(0.9);
+      // places are in the pointer's -1..1. Well inside its edge: no more than 0.85 of the way
+      // out from its middle (a rounding's worth is allowed for).
+      expect(Math.abs((at.x * 0.5 + 0.5 - PIECE.x) / PIECE.w)).toBeLessThanOrEqual(0.85 + 1e-9);
+      expect(Math.abs((at.y * 0.5 + 0.5 - PIECE.y) / PIECE.h)).toBeLessThanOrEqual(0.85 + 1e-9);
     }
     const loose = candidates(round, null);
     expect(loose).toHaveLength(8);
@@ -455,9 +455,13 @@ test("a piece hangs for the autopilot only at the look, and only while its frame
 
 test("away from the look the page's autopilot tries places on the window, whatever frame is left in the shared state", () => {
   withState(() => {
-    // This build is a wild one: its first world is the gallery, where no piece hangs to be seen whole.
-    Object.assign(S, { idle: 60, melt: 0, world: 0 });
-    S.piece.set(0.5, 0.52, 0.2, 0.3);
+    // The gallery, whichever number it has in this build: no piece hangs there to be seen whole.
+    const gallery = WORLD_NAMES.indexOf("gallery");
+    expect(gallery).toBeGreaterThanOrEqual(0);
+    Object.assign(S, { idle: 60, melt: 0, world: gallery });
+    // The frame a look left behind: 0.3 to 0.7 of the window across, 0.22 to 0.82 up it.
+    const left = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
+    S.piece.set(left.x, left.y, left.w, left.h);
     const asked: Spot[] = [];
     let taps = 0;
     const off = on("tap", () => void taps++);
@@ -474,8 +478,14 @@ test("away from the look the page's autopilot tries places on the window, whatev
       off();
     }
     expect(asked).toHaveLength(8);
-    // The page's autopilot has made touches before this test: these are some round's places on the window.
-    const rounds = Array.from({ length: 40 }, (_, round) => candidates(round, null));
-    expect(rounds.some((places) => JSON.stringify(places) === JSON.stringify(asked))).toBe(true);
+    // Whichever round of touches this is for the page's autopilot, the places are the window's:
+    // within the middle of it, and not all on that frame (of eight spread across the window, at
+    // least one lies beyond the frame's side edges, which reach 0.4 of the way out).
+    for (const at of asked) {
+      expect(Math.abs(at.x)).toBeLessThanOrEqual(0.75);
+      expect(Math.abs(at.y)).toBeLessThanOrEqual(0.7);
+    }
+    const beside = (at: Spot) => Math.abs(at.x * 0.5 + 0.5 - left.x) > left.w || Math.abs(at.y * 0.5 + 0.5 - left.y) > left.h;
+    expect(asked.some(beside)).toBe(true);
   });
 });
