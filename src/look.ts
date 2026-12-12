@@ -77,11 +77,14 @@ export type Held = ReturnType<typeof hungWhole> & { piece: number; spots: Spot[]
  * spots are found (`spots`), none of them gone into yet, and it is seen whole. While its picture
  * was awaited the spots held were still the last piece's, so nothing asked for in that wait (to
  * go into one of them, to trace from it) is carried over. Says whether it was another piece.
+ * The spots are found before anything held is changed, so a piece whose spots cannot be found
+ * is not half taken up: what is held stays as it was, and the piece is tried again.
  */
 export function arrives(held: Held, piece: number, spots: () => Spot[]): boolean {
   if (piece === held.piece) return false;
+  const found = spots();
   held.piece = piece;
-  held.spots = spots();
+  held.spots = found;
   held.spot = -1;
   Object.assign(held, hungWhole());
   return true;

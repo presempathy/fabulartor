@@ -173,6 +173,17 @@ test("when the next piece's picture arrives it is hung whole, whatever was asked
   expect([held.want, held.spots]).toEqual([3, next]);
 });
 
+test("a piece whose spots cannot be found is not taken up: what is held stays as it was, and it is tried again", () => {
+  const last = [{ x: 0.2, y: 0.7 }];
+  const held = { piece: 3, spots: last, spot: 0, ...hungWhole(), zoom: 2.2, want: 2.4 };
+  expect(() => arrives(held, 5, () => { throw new Error("no picture to read"); })).toThrow("no picture to read");
+  expect(held).toEqual({ piece: 3, spots: last, spot: 0, ...hungWhole(), zoom: 2.2, want: 2.4 });
+  // Asked again, with its spots found, it is taken up as any piece is.
+  const next = [{ x: 0.6, y: 0.4 }];
+  expect(arrives(held, 5, () => next)).toBe(true);
+  expect(held).toEqual({ piece: 5, spots: next, spot: -1, ...hungWhole() });
+});
+
 test("a touch on the piece lights its lines from there, whoever touches; beside it only a visitor's hangs the next piece", () => {
   const frame = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
   const whole = windowOf({ x: 0.5, y: 0.5 }, 1);

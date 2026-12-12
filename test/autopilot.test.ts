@@ -278,21 +278,24 @@ test("everything of the shared state these tests touch is put back: the pointer,
       [S.touch.uv.toArray(), S.touch.age, S.touch.color.toArray(), S.touch.element],
       [S.probing, S.probeAsk, S.hoverAsk, S.idle, S.pulse],
     ]);
-  // Not the values a touch leaves, so that one left standing shows.
-  S.touch.uv.set(0.25, 0.75);
-  S.touch.age = 3;
-  S.pulse = 0;
-  const before = all();
+  // What this test sets up for itself is put back the same way, by the outer of two.
   withState(() => {
-    S.pointer.set(0.9, 0.9);
-    S.probe.set(-0.4, 0.1);
-    S.piece.set(0.5, 0.52, 0.2, 0.3);
-    S.hover.setRGB(0.2, 0.9, 0.1);
-    Object.assign(S, { probing: true, probeAsk: 12, hoverAsk: 12, idle: 77 });
-    tap(0.1, 0.1);
-    expect(all()).not.toBe(before);
+    // Not the values a touch leaves, so that one left standing shows.
+    S.touch.uv.set(0.25, 0.75);
+    S.touch.age = 3;
+    S.pulse = 0;
+    const before = all();
+    withState(() => {
+      S.pointer.set(0.9, 0.9);
+      S.probe.set(-0.4, 0.1);
+      S.piece.set(0.5, 0.52, 0.2, 0.3);
+      S.hover.setRGB(0.2, 0.9, 0.1);
+      Object.assign(S, { probing: true, probeAsk: 12, hoverAsk: 12, idle: 77 });
+      tap(0.1, 0.1);
+      expect(all()).not.toBe(before);
+    });
+    expect(all()).toBe(before);
   });
-  expect(all()).toBe(before);
 });
 
 test("a touch not made by the visitor is a touch like theirs, says whose it is, and leaves their idleness alone", () => {
@@ -326,14 +329,16 @@ test("a touch not made by the visitor is a touch like theirs, says whose it is, 
 test("the glass reads the place the autopilot asks about, not the pointer, and drops an answer nobody is waiting for", () => {
   withState(() => {
     S.pointer.set(0.9, 0.9);
-    Object.assign(S, { probing: false, probeAsk: 0, hoverAsk: 0 });
-    S.hover.setRGB(0.5, 0.5, 0.5);
+    Object.assign(S, { probing: false, probeAsk: 0 });
     expect(whereToRead()).toEqual({ x: 0.9, y: 0.9, ask: 0 });
     // The autopilot asks about a place of its own: that is where the glass reads, for that ask.
     Object.assign(S, { probing: true, probeAsk: 7 });
     S.probe.set(-0.3, 0.2);
     expect(whereToRead()).toEqual({ x: -0.3, y: 0.2, ask: 7 });
-    // A read of the pointer's place that was on its way when it asked is not the colour there.
+    // A read of the pointer's place that was on its way when it asked is not the colour there:
+    // the colour held, and the ask it answered, stay as they were.
+    S.hover.setRGB(0.5, 0.5, 0.5);
+    S.hoverAsk = 0;
     colourRead(0, 0.9, 0.9, 0.1);
     expect([S.hover.toArray(), S.hoverAsk]).toEqual([[0.5, 0.5, 0.5], 0]);
     colourRead(7, 0.1, 0.8, 0.9);
