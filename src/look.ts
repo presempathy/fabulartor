@@ -69,6 +69,24 @@ export const movedFrom = (rest: Spot | null, pointer: Spot): boolean => rest ===
  */
 export const hungWhole = () => ({ zoom: 1, want: 1, at: { x: 0.5, y: 0.5 }, aim: { x: 0.5, y: 0.5 }, trace: -1, led: false, rest: null as Spot | null });
 
+/** What the look holds of the piece it shows: which it is, its striking spots, the one last gone into, and how it is seen. */
+export type Held = ReturnType<typeof hungWhole> & { piece: number; spots: Spot[]; spot: number };
+
+/**
+ * Takes up the piece now in the look's slot, if it is another than the one held: its striking
+ * spots are found (`spots`), none of them gone into yet, and it is seen whole. While its picture
+ * was awaited the spots held were still the last piece's, so nothing asked for in that wait (to
+ * go into one of them, to trace from it) is carried over. Says whether it was another piece.
+ */
+export function arrives(held: Held, piece: number, spots: () => Spot[]): boolean {
+  if (piece === held.piece) return false;
+  held.piece = piece;
+  held.spots = spots();
+  held.spot = -1;
+  Object.assign(held, hungWhole());
+  return true;
+}
+
 /**
  * A spot of a piece's square tile as a spot of the piece. The tile is the middle of the piece cut
  * square (scripts/art.mjs, ingest.ts), so of a piece `aspect` wide for its height it shows the

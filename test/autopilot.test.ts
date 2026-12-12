@@ -447,7 +447,7 @@ test("an answer that comes too late is dropped, and a touch on a place never ans
 
 test("a piece hangs for the autopilot only at the look, and only while its frame has a width", () => {
   const frame = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
-  expect(hungAt("look", frame)).toBe(frame);
+  expect(hungAt("look", frame)).toEqual(frame);
   expect(hungAt("look", { ...frame, w: 0 })).toBeNull();
   // A frame the look left behind is no piece anywhere else.
   for (const here of ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const) expect(hungAt(here, frame)).toBeNull();

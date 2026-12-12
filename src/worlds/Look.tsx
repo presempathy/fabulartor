@@ -21,7 +21,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Color, ShaderMaterial, Vector2, Vector4 } from "three";
 import { bank, N_COLOR, paletteOf } from "../art";
 import { COMMON, FULLSCREEN_VERT, glsl } from "../glsl";
-import { frameOf, fromTile, hungWhole, movedFrom, salientSpots, touchAt, TRACE, traceEnds, windowOf, type Frame, type Spot } from "../look";
+import { arrives, frameOf, fromTile, hungWhole, movedFrom, salientSpots, touchAt, TRACE, traceEnds, windowOf, type Frame, type Spot } from "../look";
 import { nextPiece, setPalette, Slot } from "../slots";
 import { clamp, damp, on, S } from "../state";
 import { FullscreenTriangle } from "./parts";
@@ -223,17 +223,12 @@ export function Look() {
     const u = material.uniforms;
     const dt = S.dt;
 
-    // A new piece: its colours are what is round it, and its striking spots are found. It
-    // comes up whole: until its picture came the spots were still the last piece's, so nothing
-    // asked for in that wait (to go into one of them, to trace from it) is carried over to it.
-    if (slot.piece !== s.piece) {
-      s.piece = slot.piece;
+    // A new piece: its striking spots are found and it comes up whole (arrives, look.ts), and
+    // its colours are what is round it.
+    if (arrives(s, slot.piece, () => spotsOf(slot.piece, slot.aspect))) {
       setPalette(s.piece);
       const colours = paletteOf(s.piece);
       (u.uPal.value as Color[]).forEach((colour, i) => colour.set(colours[i % colours.length]));
-      s.spots = spotsOf(s.piece, slot.aspect);
-      s.spot = -1;
-      Object.assign(s, hungWhole());
     }
 
     // One piece gives way to the next: down, the next picture awaited, and up. A piece whose

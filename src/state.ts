@@ -136,7 +136,9 @@ export const S = {
   /**
    * Where the look world hangs its piece to be seen whole: its middle and half its width and
    * height, each 0..1 of the window. It has a width for as long as the look is the world showing,
-   * between one piece and the next too, and none in any other world. Over it the glass is calmer.
+   * between one piece and the next too, and none in any other world. Over it the glass is calmer
+   * while the look is at rest: not as one world melts into the next, and less for the moment a
+   * shift jolts it (uCalm in Post.tsx).
    */
   piece: new Vector4(0.5, 0.5, 0, 0),
   /** The picture the page showed one frame ago: the site, hung inside itself. */

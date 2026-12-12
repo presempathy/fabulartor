@@ -4,7 +4,7 @@
 // The look world's arithmetic: where its piece hangs, which part of it shows at a zoom, which of
 // its spots are worth going into, and how long its contour trace takes.
 import { expect, test } from "bun:test";
-import { frameOf, fromTile, hungWhole, movedFrom, pieceAt, salientSpots, touchAt, traceEnds, windowOf, TRACE } from "../src/look";
+import { arrives, frameOf, fromTile, hungWhole, movedFrom, pieceAt, salientSpots, touchAt, traceEnds, windowOf, TRACE } from "../src/look";
 
 /** A picture `side` pixels square as RGBA bytes, rows from the bottom: `paint` gives each pixel's colour. */
 function picture(side: number, paint: (x: number, y: number) => [number, number, number]): Uint8Array {
@@ -146,10 +146,31 @@ test("a piece just hung is seen whole: nothing of the one before it carries over
   const first = hungWhole();
   first.aim.x = 0.9;
   first.at.y = 0.1;
-  // Where it is going and where it is are two places, moved apart.
-  expect(first.at).not.toBe(first.aim);
-  expect([first.at.x, first.aim.y]).toEqual([0.5, 0.5]);
+  // Where it is and where it is going are two places: each moved only as it was told to.
+  expect(first.at).toEqual({ x: 0.5, y: 0.1 });
+  expect(first.aim).toEqual({ x: 0.9, y: 0.5 });
   expect(hungWhole()).toEqual({ zoom: 1, want: 1, at: middle, aim: middle, trace: -1, led: false, rest: null });
+});
+
+test("when the next piece's picture arrives it is hung whole, whatever was asked for while it was awaited", () => {
+  const last = [{ x: 0.2, y: 0.7 }];
+  const held = { piece: 3, spots: last, spot: 0, ...hungWhole() };
+  // In the wait the spots held were still the last piece's: asked to go into one, to trace
+  // from it, with the autopilot leading and a pointer waited on.
+  const dirty = { zoom: 2.2, want: 2.4, at: { x: 0.25, y: 0.66 }, aim: { x: 0.2, y: 0.7 }, trace: 0.8, led: true, rest: { x: 0.1, y: -0.3 } as { x: number; y: number } | null };
+  Object.assign(held, dirty);
+  // The slot still shows the last piece: nothing is taken up, and its spots are not looked for.
+  expect(arrives(held, 3, () => { throw new Error("no new piece to find spots on"); })).toBe(false);
+  expect(held).toEqual({ piece: 3, spots: last, spot: 0, ...dirty });
+  // The picture comes: the piece is taken up with its own spots, none gone into, and seen whole.
+  const next = [{ x: 0.6, y: 0.4 }, { x: 0.3, y: 0.3 }];
+  expect(arrives(held, 5, () => next)).toBe(true);
+  const middle = { x: 0.5, y: 0.5 };
+  expect(held).toEqual({ piece: 5, spots: next, spot: -1, zoom: 1, want: 1, at: middle, aim: middle, trace: -1, led: false, rest: null });
+  // Held now, it is not taken up again.
+  held.want = 3;
+  expect(arrives(held, 5, () => [])).toBe(false);
+  expect([held.want, held.spots]).toEqual([3, next]);
 });
 
 test("a touch on the piece lights its lines from there, whoever touches; beside it only a visitor's hangs the next piece", () => {
