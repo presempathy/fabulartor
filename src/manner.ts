@@ -23,7 +23,11 @@ export type Manner = {
   bores: boolean;
   /** Whether an autopilot shows the art once the visitor stops. Otherwise the site wanders from world to world by itself. */
   autopilot: boolean;
-  /** How much of their painting the ghost hands do once the visitor stops (1 is all of it). */
+  /**
+   * The share of their idle painting the ghost hands do once the visitor stops (1: all of it).
+   * A site that does not grow bored never adds boredom's part to that painting, so there this
+   * scales its unbored strength; what a loud room stirs is not scaled.
+   */
   ghosts: number;
 };
 

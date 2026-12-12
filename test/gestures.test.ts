@@ -51,6 +51,11 @@ afterAll(() => {
 
 const { attachInputs } = await import("../src/inputs");
 const { on, S } = await import("../src/state");
+const { godel } = await import("../src/godel");
+// Every tap below adds a symbol to the visitor's number, which is this whole process's: the
+// files run after this one get it back as it was.
+const number = { codes: [...godel.codes], n: godel.n, epoch: godel.epoch };
+undo.push(() => void Object.assign(godel, number));
 undo.push(attachInputs());
 /** What the page made of the events: taps, moves to the next world, and shifts. */
 const seen = { taps: 0, nexts: 0, shifts: 0 };
@@ -75,8 +80,7 @@ beforeEach(() => {
   S.t += 10; // long enough since the last shift for the next one to be let through
 });
 
-test("a visitor's tap adds a symbol to their number: which quarter of the window it was in", async () => {
-  const { godel } = await import("../src/godel");
+test("a visitor's tap adds a symbol to their number: which quarter of the window it was in", () => {
   const from = godel.codes.length;
   // Lower left, lower right, upper left, upper right (the window here is 800 by 600).
   for (const [clientX, clientY] of [[100, 500], [700, 500], [100, 100], [700, 100]]) {

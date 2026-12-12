@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Copyright 2026 Andrew Briscoe and the fabulartor contributors
 
-// Decides which world is showing and melts one into the next. A world stays for about a
-// minute, or until the visitor asks for another (space, a number key, the button, a shake).
+// Decides which world is showing and melts one into the next. A world stays until the visitor
+// asks for another (Enter, a number key, the button, a held press); left alone a wild site moves
+// on after about a minute, and a clear one does not wander: its autopilot shows the art
+// (autopilot.ts) and asks for the worlds it wants.
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { drive } from "./autopilot";

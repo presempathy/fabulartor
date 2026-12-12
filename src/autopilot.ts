@@ -80,6 +80,12 @@ export function mostColourful(read: readonly (Rgb | null)[]): number {
   return vivid.indexOf(Math.max(...vivid));
 }
 
+/**
+ * The piece hung to be seen whole, as the autopilot is told of it: the look's, while its frame
+ * has a width. A frame left in the shared state is no piece in any other world.
+ */
+export const hungAt = (here: WorldName, frame: Frame): Frame | null => (here === "look" && frame.w > 0 ? frame : null);
+
 const tint = new Color();
 
 /** The world that suits a piece whose first colour is `colour`: the one that colour's element leads to. */
@@ -134,7 +140,9 @@ export class Autopilot {
       this.trying = { places, read: [], asked: 0 };
       hands.probe(places[0], ++this.asks);
     } else {
-      // Leaving or going home. Asked while another change is under way, it is asked again.
+      // Leaving or going home. The Director goes wherever it is asked once nothing is melting
+      // (Director.tsx), so the world changes and these beats begin again there; were an ask
+      // ever lost, it is made again rather than the art left where it is for good.
       hands.go(beat === "leave" ? worldFor(now.colour) : "look");
       this.wait = BEAT.again;
     }
@@ -211,7 +219,7 @@ export function drive(dt: number): void {
   piece.y = S.piece.y;
   piece.w = S.piece.z;
   piece.h = S.piece.w;
-  now.piece = piece.w > 0 ? piece : null;
+  now.piece = hungAt(now.here, piece);
   seen.ask = S.hoverAsk;
   now.seen = S.probing ? seen : null;
   now.colour = S.palette[0];

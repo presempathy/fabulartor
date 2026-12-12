@@ -37,7 +37,7 @@ const HERE: Record<WorldName, string[]> = {
     "touch the picture. its own lines light up.",
     "scroll into it. it is all still there.",
     "touch beside the picture. another one hangs.",
-    "nothing is bent here. this is what it looks like.",
+    "the picture is not bent here. it hangs in its own shape.",
   ],
   gallery: [
     "touch a painting. you will fall into it.",
