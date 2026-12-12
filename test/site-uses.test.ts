@@ -51,6 +51,12 @@ type Seen = {
   painted: string[];
   /** Each element's level once the keys are typed (state.ts's ELEMENTS, in order). */
   el: number[];
+  /** The site's worlds in order, the worlds asked for by number as the keys were typed, and what the sheet says the number keys open. */
+  worlds: string[];
+  nexts: (number | null)[];
+  sheetWorlds: string[];
+  /** What the page says of being left alone: its hints that speak of it, and the sheet's row for the look ("" without one). */
+  alone: { hint: string[]; look: string };
   hud: {
     name: string;
     tagline: string;
@@ -127,6 +133,22 @@ test("a full picture let go while it loads is closed when it comes; one not foun
   expect(heroes).toEqual({ shown: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], gone: [0, 14], closed: 1, threw: ["none", "a picture", "none"], fetchedLate: 0, said: 3, warned: 1 });
   expect(decoded).toBe(14);
 }, 60_000);
+
+test("a clear site has the look as its first world, with the six after it; its sheet says so, and zoom back camera still goes to the gallery", () => {
+  const wild = page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off" }, "zoom back camera");
+  expect(wild.worlds).toEqual(["gallery", "curved", "fold", "fourth", "dip", "pour"]);
+  expect(wild.sheetWorlds).toEqual(["1 to 6", "gallery, curved, fold, fourth, dip, pour"]);
+  expect(wild.words).toEqual(["zoom back camera"]);
+  expect(wild.nexts).toEqual([0]);
+  const clear = page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off", VITE_SITE_MODE: "clear" }, "zoom back camera");
+  expect(clear.worlds).toEqual(["look", "gallery", "curved", "fold", "fourth", "dip", "pour"]);
+  expect(clear.sheetWorlds).toEqual(["1 to 7", "look, gallery, curved, fold, fourth, dip, pour"]);
+  expect(clear.nexts).toEqual([1]);
+  // Left alone a wild site grows stranger and a clear one shows the art: each says which it is.
+  expect(wild.alone).toEqual({ hint: ["it gets stranger when you leave it alone"], look: "" });
+  expect(clear.alone.hint).toEqual(["leave it alone and it shows you the art"]);
+  expect(clear.alone.look).toMatch(/whole.*into it.*lines.*another.*alone/s);
+}, 120_000);
 
 test("with made-up art on, the default, a site whose own art does not come shows made-up art", () => {
   expect(page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off" }, "", "404").from).toBe("generated");

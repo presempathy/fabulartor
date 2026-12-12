@@ -9,6 +9,7 @@
 import { Color, Vector4 } from "three";
 import { N_INK } from "./art";
 import { godel } from "./godel";
+import { MANNER } from "./manner";
 import { askShift, clamp, damp, emit, on, S, WORLD_NAMES, type WorldName } from "./state";
 
 /** Said anywhere. */
@@ -32,6 +33,12 @@ const ANYWHERE = [
 
 /** Said in one world: mostly true things about that place. */
 const HERE: Record<WorldName, string[]> = {
+  look: [
+    "touch the picture. its own lines light up.",
+    "scroll into it. it is all still there.",
+    "touch beside the picture. another one hangs.",
+    "nothing is bent here. this is what it looks like.",
+  ],
   gallery: [
     "touch a painting. you will fall into it.",
     "now and then a picture here is this page, looking back.",
@@ -140,7 +147,7 @@ class Guides {
   }
 
   update(dt: number): void {
-    const count = S.mobile ? 2 : COUNT;
+    const count = S.mobile ? MANNER.guidesMobile : MANNER.guides;
     const px = S.pointer.x * 0.5 + 0.5;
     const py = S.pointer.y * 0.5 + 0.5;
     this.speakIn -= dt;

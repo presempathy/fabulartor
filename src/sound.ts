@@ -4,13 +4,14 @@
 // The site's own sound, off until asked for: a low drone whose note belongs to the world on
 // show, the note of whatever colour is touched, a plucked note for every key, and a fifth
 // when the place shifts. Made in the browser from oscillators; nothing is downloaded.
-import { clamp, on, S } from "./state";
+import { clamp, on, S, WORLD_NAMES, type WorldName } from "./state";
 import { useUi } from "./store";
 
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22]; // minor pentatonic over two octaves
-const ROOTS = [110, 98, 130.81, 87.31, 146.83, 116.54]; // one drone note per world, in WORLD_NAMES order
-/** The drone note of the world on show; undefined (and so silence) for a world with none. */
-const rootNow = (): number | undefined => ROOTS[S.world];
+/** One drone note per world. */
+const ROOTS: Record<WorldName, number> = { look: 123.47, gallery: 110, curved: 98, fold: 130.81, fourth: 87.31, dip: 146.83, pour: 116.54 };
+/** The drone note of the world on show. Every world has one: undefined (and so silence) only for a world number that names none. */
+const rootNow = (): number | undefined => ROOTS[WORLD_NAMES[S.world]];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

@@ -7,6 +7,7 @@
 // and pools run. The visitor's pointer is one hand. When they stop, two ghost hands take over.
 // Colours come from the pieces on show (S.palette), with Pollock's black and white mixed in.
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from "three";
+import { ghostHands } from "./manner";
 import { clamp, S } from "./state";
 
 type Hand = {
@@ -271,7 +272,7 @@ class Paint {
     }
 
     // Left alone, the site paints itself; a loud room makes the ghosts wilder.
-    const ghost = clamp((S.idle - 2.5) / 4) * (0.45 + 0.55 * S.bored) + S.mic * 0.9;
+    const ghost = ghostHands(S.idle, S.bored, S.mic);
     for (let i = 1; i < this.hands.length; i++) {
       const hand = this.hands[i];
       if (ghost < 0.05) {

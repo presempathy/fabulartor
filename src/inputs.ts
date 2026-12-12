@@ -10,8 +10,9 @@
 //   heard   microphone level, three bands, pitch and sudden sounds
 //   tilted  the phone's lean and shakes
 import { godel } from "./godel";
+import { boredom } from "./manner";
 import { SITE, WORDS_TAKEN } from "./site";
-import { askShift, clamp, damp, emit, S } from "./state";
+import { askShift, clamp, damp, emit, S, tap } from "./state";
 import { useUi } from "./store";
 
 let lastX = 0;
@@ -97,6 +98,8 @@ function onMove(e: PointerEvent): void {
 }
 
 function onDown(e: PointerEvent): void {
+  // A press is the visitor doing something, on one of the page's own buttons too.
+  touch();
   ignoreUp = onButton(e);
   if (ignoreUp) return;
   const [x, y] = toNdc(e);
@@ -112,7 +115,6 @@ function onDown(e: PointerEvent): void {
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touches.size < 2) pinch = 0;
   tapId = touches.size === 1 ? e.pointerId : -1;
-  touch();
 }
 
 function onUp(e: PointerEvent): void {
@@ -134,11 +136,8 @@ function onUp(e: PointerEvent): void {
   // A tap is one pointer, down alone and let go: not a cancelled one, nor one of a pinch.
   if (tapping && quick && still) {
     const [x, y] = toNdc(e);
-    S.pulse = 1;
-    S.touch.uv.set(x * 0.5 + 0.5, y * 0.5 + 0.5);
-    S.touch.age = 0;
     symbol(1 + (x > 0 ? 1 : 0) + (y > 0 ? 2 : 0));
-    emit("tap", x, y);
+    tap(x, y);
   }
   touch();
 }
@@ -148,6 +147,8 @@ function onLeave(): void {
 }
 
 function onWheel(e: WheelEvent): void {
+  // Whatever the wheel is for, the visitor turned it.
+  touch();
   // Ctrl or Cmd with the wheel (a trackpad pinch among them) zooms the page, and the wheel over
   // the buttons or the sheet scrolls it: both are the browser's.
   if (e.ctrlKey || e.metaKey || onButton(e)) return;
@@ -159,7 +160,6 @@ function onWheel(e: WheelEvent): void {
     wheelSymbolAt = now;
     symbol(8);
   }
-  touch();
 }
 
 function readHeld(): void {
@@ -466,7 +466,7 @@ export function tickInputs(dt: number): void {
   const busy = clamp(S.speed * 0.35 + Math.abs(S.depthVel) * 0.4 + S.pulse + S.mic * 0.8 + Math.abs(S.thrust) * 0.5);
   S.energy = damp(S.energy, busy, busy > S.energy ? 0.15 : 1.6, dt);
   S.idle += dt;
-  S.bored = damp(S.bored, clamp((S.idle - 14) / 50), 2, dt);
+  S.bored = damp(S.bored, boredom(S.idle), 2, dt);
 
   // Resting the pointer on a spot opens an eye there: a lens, no more. A mouse always comes
   // to rest after a click, so resting alone must never move the visitor on. Pressing and

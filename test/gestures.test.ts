@@ -75,6 +75,18 @@ beforeEach(() => {
   S.t += 10; // long enough since the last shift for the next one to be let through
 });
 
+test("a visitor's tap adds a symbol to their number: which quarter of the window it was in", async () => {
+  const { godel } = await import("../src/godel");
+  const from = godel.codes.length;
+  // Lower left, lower right, upper left, upper right (the window here is 800 by 600).
+  for (const [clientX, clientY] of [[100, 500], [700, 500], [100, 100], [700, 100]]) {
+    down(1, { clientX, clientY });
+    up(1, { clientX, clientY });
+  }
+  expect(seen.taps).toBe(4);
+  expect(godel.codes.slice(from)).toEqual([1, 2, 3, 4]);
+});
+
 test("a tap is one pointer, down alone and let go: not one of two, a cancelled one, one on a button, or one let go after the window lost focus", () => {
   down(1);
   up(1);
@@ -110,6 +122,19 @@ test("a tap is one pointer, down alone and let go: not one of two, a cancelled o
   down(1);
   up(1);
   expect([seen.taps, S.idle]).toEqual([2, 0]);
+});
+
+test("a press on one of the page's own buttons, and the wheel over the sheet, are not for the picture but are the visitor doing something", () => {
+  for (const inside of ["nav", ".sheet"]) {
+    S.idle = 9;
+    down(1, { target: new HTMLButtonElement(inside) });
+    expect(S.idle).toBe(0);
+    up(1, { target: new HTMLButtonElement(inside) });
+    S.idle = 9;
+    expect(send("wheel", { deltaY: 40, deltaMode: 0, target: new Element(inside) })).toBe(0);
+    expect(S.idle).toBe(0);
+  }
+  expect([seen.taps, S.depthVel]).toEqual([0, 0]);
 });
 
 test("the wheel flies and is kept from the browser; with Ctrl or Cmd (a trackpad pinch), or over the buttons or the sheet, it is the browser's", () => {

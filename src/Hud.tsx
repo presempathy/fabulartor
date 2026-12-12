@@ -10,6 +10,7 @@ import { ART, ART_FROM } from "./art";
 import { godel } from "./godel";
 import { forgetYours, keepYours, make, MAX_YOURS } from "./ingest";
 import { canTilt, startTilt, toggleMic } from "./inputs";
+import { MANNER } from "./manner";
 import { SITE } from "./site";
 import { toggleSound } from "./sound";
 import { askShift, ELEMENTS, emit, on, S, WORLD_NAMES } from "./state";
@@ -18,7 +19,7 @@ import { useUi } from "./store";
 export const HINTS = [
   "there is no goal",
   "move. tap. type. scroll. shout.",
-  "it gets stranger when you leave it alone",
+  MANNER.autopilot ? "leave it alone and it shows you the art" : "it gets stranger when you leave it alone",
   "rest the pointer and an eye opens",
   "the colour you touch decides what happens",
   "now and then a picture is this page",
@@ -56,7 +57,10 @@ export const SENSES: [string, string][] = [
   ["letters", "each turns one of eight dials. They mean something different in every world"],
   ["space", "shift dimension inside this world. Enter: another world"],
   ["tab", "another way of seeing: painted, lines, heat (shift+tab reaches the buttons)"],
-  ["1 to 6", "gallery, curved, fold, fourth, dip, pour"],
+  [`1 to ${WORLD_NAMES.length}`, WORLD_NAMES.join(", ")],
+  ...(WORLD_NAMES.includes("look")
+    ? ([["the look", "one piece, whole. The wheel or a pinch goes into it, a touch lights its own lines, a touch beside it hangs another. Left alone, the site shows you the art itself"]] as [string, string][])
+    : []),
   ["escape", "zoom back, camera: out to the gallery, where a picture of where you were now hangs"],
   ["listen", "bass swells it, a held note tints it and lifts the guides, a clap kicks it"],
   ["tilt", "paint runs downhill, the view rolls"],

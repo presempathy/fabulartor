@@ -110,6 +110,7 @@ the variable, on a value the page cannot use.
 | `VITE_SITE_LETTERS` | `FAB` | What that word writes. At most 12 characters. |
 | `VITE_SITE_YOUR_ART` | `on` | `off` takes away dropping pictures (a dropped file is refused, and the browser does not leave the page to open it), the **your art** button, the hint about dropping and the sheet's line about it, and shows the site's own art even in a browser that kept a visitor's pictures before. |
 | `VITE_SITE_MADE_UP` | `on` | `off` never shows made-up pictures. When the request for the site's index (`public/art/index.json`) fails (any answer but a success, or no connection) or gets no answer within ten seconds, or the index is not JSON or lacks a colour piece or a drawing, the page says "The art did not load (this site's art is missing). Reload to try again." instead. When the index loads but a file it names does not, the page gives that load's own reason, as it does with the setting on (each file's download gives up after thirty seconds; the whole load, decoding included, after two minutes, with "the art took too long to load"). A visitor's own pictures, where `VITE_SITE_YOUR_ART` takes them, still come first. |
+| `VITE_SITE_MODE` | `wild` | `clear` builds the site for seeing its art as it is: a seventh world that hangs one piece whole, a calmer glass over it, and an autopilot that shows the art when the visitor stops ([two modes](#two-modes)). |
 
 ```bash
 VITE_SITE_NAME="Harbour Prints" VITE_SITE_KEY=harbour-prints VITE_SITE_YOUR_ART=off \
@@ -142,7 +143,53 @@ in it. On a machine without the file all three get the default. A file that is n
 other than `whiteouts`, or a value that is not `true` or `false` stops all three, naming the
 file.
 
+### Two modes
+
+`VITE_SITE_MODE` is `wild` unless a site says `clear`. Wild is the engine as the rest of this
+README describes it. A clear site is the same engine made for seeing the art as it is:
+
+| | Wild | Clear |
+|---|---|---|
+| Worlds | The six. | A seventh comes first and is the hub: **look**. The six are all there, on keys 2 to 7. |
+| Where a visit begins | The gallery on a first visit; after that a world picked by the hour and the visit's number. | The look, every visit. |
+| Left alone | The ghost hands paint, the site steers itself, grows stranger the longer it waits, and after a minute or so moves to another world. | An autopilot shows the art. The site does not grow stranger, and the ghost hands paint about a third as much. |
+| Between worlds | One melts into the next in 2.8 seconds. | 4.6 seconds. |
+| Guides out at once | Three, two on a phone. | Two, one on a phone. |
+
+**The look** (`src/worlds/Look.tsx`) hangs one piece flat, whole and in its own shape, with
+rings in the piece's colours round it. The wheel, a pinch or the up and down arrows go into the
+piece and back out, up to four times closer, and the frame never shows anything but the piece;
+while in, the pointer moves what shows. A touch on the piece lights its own contours, spreading
+from the touch. A touch beside it, or Space, hangs the next piece. Over the hung piece the glass
+bends nothing, and its paint, its drift of the colours apart, its bleed of the frame before and
+what a touch leaves are a third as strong. That holds while the look is at rest: as one world
+melts into the next, and for the moment a shift of dimension jolts the glass, the glass is its
+whole self over the piece too.
+
+**The autopilot** (`src/autopilot.ts`) begins once the visitor has done nothing for 6 seconds
+and stops at their first move, leaving what shows as it stands: a piece gone into stays where it
+is until the pointer moves. A move, a press (on the page's own buttons too), a key and a turn of
+the wheel are the visitor doing something; reading the sheet is not. Each thing the autopilot
+does is given 4 to 8 seconds. At the look it goes into one of the piece's striking spots (the
+most colourful and contrasting parts of its tile, kept apart from each other on the piece),
+traces the contours from there, draws back, touches the most colourful of eight places it tries
+on the piece, and goes to the world the piece's first colour leads to, by the gallery's doors:
+fire the fold, earth the dip, water the pour, air the curved, the dark and the pale the fourth.
+There it waits 6 seconds, touches twice, each time the most colourful of eight places on the
+window, the flight turning toward the touch, and comes back to the look, which hangs another
+piece each time it is come to; that piece is seen whole for 6 seconds before the autopilot goes
+into it. The most colourful place is the one with the most chroma: its strongest channel less
+its weakest. To find it the autopilot asks the glass about the eight places one after another,
+which takes a few frames, or up to half a second a place where the glass is slow to answer; a
+place never answered loses, and if none is, the first is touched. Its touches are not the
+visitor's: they add nothing to the visitor's number, do not count as a sign of life, and beside
+the piece do not hang another.
+
+Whiteouts are off in both modes unless the machine building the site turns them on (above).
+
 ## The worlds
+
+A clear site has the look first ([two modes](#two-modes)); these are the six every site has.
 
 | Name | What it is | File |
 |---|---|---|
@@ -169,14 +216,14 @@ Each file starts with what the world is and what each input does in it.
 | Letters | Each turns one of eight dials; every world wires the dials to different things. `y` stills them, `z` scrambles them. |
 | Space, Enter | Shift dimension inside this world; go to another world. |
 | Tab | Another way of seeing: painted, lines, heat. Shift+Tab reaches the buttons, and Tab then moves between them. |
-| 1 to 6 | The six worlds. |
+| 1 to 6 | The six worlds. On a clear site 1 is the look and 2 to 7 are the six. |
 | Escape, or typing `zoom back camera` | Out to the gallery, where a picture of the world you left now hangs. |
 | Microphone (the "listen" button) | Bass swells things, a held note tints the picture and lifts the guides, a sudden sound kicks. Sound is measured on the device and sent nowhere. |
 | Tilt (phones) | Paint runs downhill; the view rolls. |
 | The ink figures | Guides. Touch one: it says something, then opens a way. |
 | Typing the site's word (`fabulous` unless it sets its own), `love`, `pollock`, `godel`, `help` | Things happen. |
 | Dropping pictures on the page, or **your art** (unless the site turns them off) | They become the art. |
-| Doing nothing | The ghost hands paint, the site steers itself, and after a minute it moves on. |
+| Doing nothing | The ghost hands paint, the site steers itself, and after a minute it moves on. A clear site shows the art instead ([two modes](#two-modes)). |
 
 The number in the corner is the visitor's own: every input is a symbol, and the symbols are
 folded into one integer the way Gödel numbered formulas (`src/godel.ts`). It seeds what is
@@ -197,6 +244,8 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 | `src/guides.ts` | The ink figures and what they say. |
 | `src/fly.ts`, `src/probe.ts` | Flying, and asking a raymarched world how far things are. |
 | `src/Director.tsx` | Which world is on, and the melt between them. |
+| `src/manner.ts` | Where the two modes differ, in one table. |
+| `src/autopilot.ts`, `src/look.ts` | A clear site's autopilot, and the look world's arithmetic: where a piece hangs, what shows at a zoom, a piece's striking spots. |
 | `src/Hud.tsx`, `src/sound.ts`, `src/godel.ts` | The words on the page, the sound, the number. |
 | `src/site.ts` | The site's own settings (`VITE_SITE_*`), and filling them into `index.html`. |
 | `local.ts` | What the machine building a site adds (`~/.config/fabulartor/KEY/config.toml`). |
@@ -208,6 +257,9 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 - The site's art in Telpher's lake (through hesellsheshells), uploads by signed-in people
   decided by pawthentik, and hosting on Telpher's server: planned in `docs/brief.md` (ask 2),
   not built.
+- A clear site finds a piece's striking spots in its tile, the middle of the piece cut square:
+  the far ends of a wide or a tall piece are never gone into by the autopilot (the visitor's
+  pointer reaches them).
 - Not yet run on a real phone; the raymarched worlds are the ones to watch there. Checked
   against stand-ins, and not against a real device: asking for the tilt sensors and listening
   to those allowed, what counts as a tap, what the wheel and the Tab, Space and Enter keys do,
@@ -217,7 +269,11 @@ shown, is kept in the browser's storage, and is never sent anywhere.
   page keeps, the word it knows, the art it falls back to and the built page), how bright a frame
   may get with whiteouts and without, the machine's own file, and the folder build (which
   pictures become which pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
-  for want of it). The worlds themselves are one visual
+  for want of it), and the mode: which worlds there are, how each mode carries itself, the
+  look's arithmetic, and the autopilot run against a made-up clock and a made-up glass, with
+  where the glass reads a colour and which answers it keeps. The
+  look's picture, the calmer glass over its piece and the melt between worlds have no automated
+  check either. The worlds themselves are one visual
   program with no automated check: they are looked at by hand in a browser, outside
   `just test`, with each of the three art sources (made up, built, a visitor's own). A pull
   request says which head was looked at and what was seen.

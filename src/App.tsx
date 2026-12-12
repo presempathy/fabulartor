@@ -10,6 +10,7 @@ import { frameWatch } from "./framewatch";
 import { godel } from "./godel";
 import { Hud } from "./Hud";
 import { attachInputs } from "./inputs";
+import { beginsIn } from "./manner";
 import { Post } from "./Post";
 import { S, WORLD_NAMES } from "./state";
 import { useUi } from "./store";
@@ -37,8 +38,9 @@ export function App() {
       // The hour tints everything a little, and picks where a visit begins.
       const now = new Date();
       S.hue = 0.035 * Math.sin(((now.getHours() * 60 + now.getMinutes()) / 1440) * Math.PI * 2);
-      // A first visit begins in the gallery, where every painting is a door; later ones by the hour.
-      const first = godel.visits <= 1 ? 0 : (now.getHours() + godel.visits) % WORLD_NAMES.length;
+      // A first visit begins at the hub: the gallery, where every painting is a door, or in clear
+      // mode the look. Later ones begin by the hour, unless the site begins them all at its hub.
+      const first = beginsIn(godel.visits, now.getHours(), WORLD_NAMES.length);
       S.world = first;
       useUi.getState().set({ world: first });
       detach = attachInputs();

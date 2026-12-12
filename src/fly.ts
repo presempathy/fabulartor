@@ -3,7 +3,8 @@
 
 // Flying. The pointer steers (toward where it is, faster the further from the middle), the
 // wheel, a pinch or the arrow keys push forward and back, circling the pointer rolls. Left
-// alone, it steers itself along a wandering line and turns away from walls.
+// alone, it steers itself along a wandering line and turns away from walls; where a site has an
+// autopilot, it also turns toward what that last touched (S.aim).
 //
 // Pilot works out the turning and the push; it knows nothing about the space. Flight applies
 // them in ordinary flat space, where speed is measured against how much room there is: in a
@@ -40,6 +41,9 @@ export class Pilot {
     const t = S.t;
     wantYaw += auto * (Math.sin(t * 0.23) * 0.3 + Math.sin(t * 0.071 + 2) * 0.25);
     wantPitch += auto * Math.sin(t * 0.17 + 1) * 0.16;
+    // Toward what the autopilot touched, as the pointer would steer there.
+    wantYaw += auto * S.aiming * S.aim.x * 1.25;
+    wantPitch += auto * S.aiming * S.aim.y * 0.95;
     this.dodge = damp(this.dodge, auto * clamp(tight), 0.3, dt);
     wantYaw += this.dodge * 1.6 * (Math.sin(t * 0.05) > 0 ? 1 : -1);
     wantYaw += S.strafe * 0.9;

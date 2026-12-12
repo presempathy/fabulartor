@@ -5,29 +5,31 @@
 // minute, or until the visitor asks for another (space, a number key, the button, a shake).
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
+import { drive } from "./autopilot";
 import { godel } from "./godel";
 import { wordElements, WHITEOUTS } from "./light";
+import { MANNER } from "./manner";
 import { paint } from "./paint";
 import { SITE } from "./site";
-import { askShift, emit, on, S, WORLD_NAMES, worldForKey } from "./state";
+import { askShift, emit, on, S, WORLD_NAMES, worldForKey, type WorldName } from "./state";
 import { useUi } from "./store";
 import { Curved } from "./worlds/Curved";
 import { Dip } from "./worlds/Dip";
 import { Fold } from "./worlds/Fold";
 import { Fourth } from "./worlds/Fourth";
 import { Gallery } from "./worlds/Gallery";
+import { Look } from "./worlds/Look";
 import { Pour } from "./worlds/Pour";
 
-// In the order of WORLD_NAMES.
-const WORLDS = [Gallery, Curved, Fold, Fourth, Dip, Pour];
-const N = WORLDS.length;
+const WORLDS: Record<WorldName, () => React.JSX.Element> = { look: Look, gallery: Gallery, curved: Curved, fold: Fold, fourth: Fourth, dip: Dip, pour: Pour };
+const N = WORLD_NAMES.length;
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 /** What a known word does once typed (src/inputs.ts hears them; the sheet answers `help` itself). */
 export function answerWord(word: string): void {
   if (word === "zoom back camera") {
     // Out of whatever this is, to the gallery, where a picture of it now hangs.
-    emit("next", 0);
+    emit("next", WORLD_NAMES.indexOf("gallery"));
   } else if (word === SITE.word) {
     for (const letter of SITE.letters) paint.glyph(letter);
     for (const i of wordElements(WHITEOUTS)) S.el[i] = 1;
@@ -85,7 +87,7 @@ export function Director() {
     const r = run.current;
     const dt = S.dt;
     if (r.phase === "out") {
-      r.t += dt / 1.1;
+      r.t += dt / MANNER.meltOut;
       S.melt = ease(Math.min(1, r.t));
       if (r.t >= 1) {
         S.world = r.target;
@@ -98,7 +100,7 @@ export function Director() {
         r.stay = 50 + godel.pick(100 + r.changes) * 40;
       }
     } else if (r.phase === "in") {
-      r.t += dt / 1.7;
+      r.t += dt / MANNER.meltIn;
       S.melt = 1 - ease(Math.min(1, r.t));
       if (r.t >= 1) {
         r.phase = "idle";
@@ -110,7 +112,7 @@ export function Director() {
         }
         r.pending = -1;
       }
-    } else {
+    } else if (!MANNER.autopilot) {
       r.since += dt;
       if (r.since > r.stay) {
         // Left to itself the site wanders: the visitor's number says where to.
@@ -120,8 +122,10 @@ export function Director() {
         r.target = (S.world + hop) % N;
       }
     }
+    // Or, where that is the site's manner, it shows the art.
+    if (MANNER.autopilot) drive(dt);
   });
 
-  const World = WORLDS[world];
+  const World = WORLDS[WORLD_NAMES[world]];
   return <World key={WORLD_NAMES[world]} />;
 }

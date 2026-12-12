@@ -86,7 +86,7 @@ Object.assign(globalThis, {
 
 const { godel } = await import("../src/godel.ts");
 const { ART_FROM, bank } = await import("../src/art.ts");
-const { on, S } = await import("../src/state.ts");
+const { on, S, WORLD_NAMES } = await import("../src/state.ts");
 const { attachInputs } = await import("../src/inputs.ts");
 
 const { createElement } = await import("react");
@@ -103,6 +103,9 @@ const painted: string[] = [];
 paint.glyph = (letter: string) => void painted.push(letter);
 on("word", (word: string) => words.push(word));
 on("word", answerWord);
+// The worlds asked for by number.
+const nexts: (number | null)[] = [];
+on("next", (world?: number) => void nexts.push(world ?? null));
 attachInputs();
 for (const key of process.argv[2] ?? "") handlers.get("keydown")?.({ key, target: null, repeat: false, preventDefault() {} });
 
@@ -180,4 +183,7 @@ if (art === "heroes") {
   heroes.shown.sort((a, b) => a - b);
   heroes.closed = closed;
 }
-console.log(JSON.stringify({ touched: [...touched].sort(), from: ART_FROM, load, decoded, cancelled, heroes, words, painted, el: Array.from(S.el), hud }));
+const sheetWorlds = SENSES.find(([, does]) => does.includes("gallery, ")) ?? [];
+// What the page says of being left alone: its hint, and the sheet's row for the look, if it has one.
+const alone = { hint: HINTS.filter((hint) => hint.includes("alone")), look: SENSES.find(([sense]) => sense === "the look")?.[1] ?? "" };
+console.log(JSON.stringify({ touched: [...touched].sort(), from: ART_FROM, load, decoded, cancelled, heroes, words, painted, el: Array.from(S.el), worlds: WORLD_NAMES, nexts, sheetWorlds, alone, hud }));

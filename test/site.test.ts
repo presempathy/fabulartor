@@ -14,6 +14,7 @@ test("a site with nothing set is fabulartor", () => {
     letters: "FAB",
     yourArt: true,
     madeUp: true,
+    mode: "wild",
   });
 });
 
@@ -27,6 +28,7 @@ test("a site's own settings replace each default, and blank ones keep it", () =>
     VITE_SITE_LETTERS: "HbR",
     VITE_SITE_YOUR_ART: "off",
     VITE_SITE_MADE_UP: "off",
+    VITE_SITE_MODE: "clear",
   });
   expect(own).toEqual({
     name: "Harbour Prints",
@@ -37,9 +39,12 @@ test("a site's own settings replace each default, and blank ones keep it", () =>
     letters: "HbR",
     yourArt: false,
     madeUp: false,
+    mode: "clear",
   });
   expect(site({ VITE_SITE_NAME: "   ", VITE_SITE_YOUR_ART: "on", VITE_SITE_MADE_UP: " " })).toMatchObject({ name: "fabulartor", yourArt: true, madeUp: true });
   expect(site({ VITE_SITE_MADE_UP: "on" })).toMatchObject({ madeUp: true });
+  expect(site({ VITE_SITE_MODE: "wild" })).toMatchObject({ mode: "wild" });
+  expect(site({ VITE_SITE_MODE: " " })).toMatchObject({ mode: "wild" });
 });
 
 test("a setting the page cannot use stops the build and names the setting", () => {
@@ -59,6 +64,8 @@ test("a setting the page cannot use stops the build and names the setting", () =
     ["VITE_SITE_LETTERS", "ABCDEFGHIJKLM"], // 13 letters
     ["VITE_SITE_YOUR_ART", "maybe"],
     ["VITE_SITE_MADE_UP", "no"],
+    ["VITE_SITE_MODE", "calm"],
+    ["VITE_SITE_MODE", "Clear"],
     ["VITE_SITE_NAME", "n".repeat(61)],
     ["VITE_SITE_TAGLINE", "t".repeat(81)],
     ["VITE_SITE_DESCRIPTION", "d".repeat(301)],

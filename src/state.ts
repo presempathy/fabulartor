@@ -4,20 +4,33 @@
 // Everything that changes every frame lives here as plain fields, outside React: the inputs as
 // they stand now, the clocks, and the handful of numbers every world and effect reads. React
 // state (store.ts) holds only what the page's few buttons and labels show.
-import { Color, Vector2, type Texture } from "three";
+import { Color, Vector2, Vector4, type Texture } from "three";
+import { SITE, type Mode } from "./site";
 
-export const WORLD_NAMES = ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const;
-export type WorldName = (typeof WORLD_NAMES)[number];
+const WILD = ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const;
+export type WorldName = "look" | (typeof WILD)[number];
+
+/**
+ * The worlds of a site in `mode`, in the order the number keys open them. The first is its hub,
+ * where a first visit begins: the gallery, or in clear mode the look, which only that mode has.
+ */
+export const worldNames = (mode: Mode): readonly WorldName[] => (mode === "clear" ? ["look", ...WILD] : WILD);
+
+/** This site's worlds. A world is known by its name; its number is its place in this list. */
+export const WORLD_NAMES = worldNames(SITE.mode);
 
 /** The world a number key opens: "1" the first, up to the last; null for any other key. */
-export function worldForKey(key: string): number | null {
+export function worldForKey(key: string, worlds: readonly WorldName[] = WORLD_NAMES): number | null {
   const n = Number(key);
-  return key !== "" && Number.isInteger(n) && n >= 1 && n <= WORLD_NAMES.length ? n - 1 : null;
+  return key !== "" && Number.isInteger(n) && n >= 1 && n <= worlds.length ? n - 1 : null;
 }
 
 /** What a touched colour is taken to be. Each has its own effect, in the picture and in sound. */
 export const ELEMENTS = ["fire", "earth", "water", "air", "void", "light"] as const;
 export type Element = (typeof ELEMENTS)[number];
+
+/** The world each element's colour leads to: a painting dived into in the gallery lands there. */
+export const DOORS: Record<Element, WorldName> = { fire: "fold", earth: "dip", water: "pour", air: "curved", void: "fourth", light: "fourth" };
 
 export const S = {
   /** Seconds since the page started, and the last frame's length. */
@@ -56,8 +69,19 @@ export const S = {
   spell: new Float32Array(8),
 
   // --- what was touched ----------------------------------------------------------------------
-  /** The colour under the pointer on screen right now (as displayed). */
+  /** The colour under the pointer on screen right now (as displayed), or at the place the
+   *  autopilot asks about while it asks; and which of its asks that colour answers (0: the
+   *  pointer's own). */
   hover: new Color("#888888"),
+  hoverAsk: 0,
+  /** The autopilot asking what colour is at a place of its own (-1..1), not the pointer's, and
+   *  the number of that ask: each has its own, so an answer is never taken for another's. */
+  probing: false,
+  probe: new Vector2(0, 0),
+  probeAsk: 0,
+  /** Where the autopilot last touched (-1..1), and how much the flight still turns toward it (0..1). */
+  aim: new Vector2(0, 0),
+  aiming: 0,
   /** The last tap: where on screen (0..1), how long ago, its colour, and what that colour is. */
   touch: { uv: new Vector2(0.5, 0.5), age: 99, color: new Color("#888888"), element: 0 },
   /** One slowly fading level per element (see ELEMENTS), raised by taps on that kind of colour. */
@@ -109,6 +133,11 @@ export const S = {
   palette: ["#ff3d7f", "#ffd23f", "#3ddcff", "#7b2dff", "#18e08a"] as string[],
   /** The piece the visitor last chose (by diving into it or touching its colour), or -1. */
   focus: -1,
+  /**
+   * Where a piece hangs to be seen whole (the look world's): its middle and half its width and
+   * height, each 0..1 of the window; no width where none hangs. Over it the glass is calmer.
+   */
+  piece: new Vector4(0.5, 0.5, 0, 0),
   /** The picture the page showed one frame ago: the site, hung inside itself. */
   self: { value: null as Texture | null },
   /** A still of the world the visitor last left: the gallery hangs it. */
@@ -117,9 +146,12 @@ export const S = {
   remembered: false,
 };
 
+/** Whose a touch is: the visitor's own, or the autopilot's, made for them while they are idle. */
+export type Toucher = "visitor" | "autopilot";
+
 type Events = {
-  /** A tap at x, y in -1..1. */
-  tap: (x: number, y: number) => void;
+  /** A tap at x, y in -1..1, and whose. */
+  tap: (x: number, y: number, by: Toucher) => void;
   key: (key: string) => void;
   /** Go somewhere else: the next world, or the one given. */
   next: (world?: number) => void;
@@ -129,6 +161,12 @@ type Events = {
   word: (word: string) => void;
   /** A guide said something. */
   say: (text: string, x: number, y: number) => void;
+  /**
+   * The look world is asked to show its piece: to go into its next striking spot, to trace its
+   * contours from there, or to draw back to the whole of it; or told that what shows is the
+   * visitor's again, as it stands.
+   */
+  show: (what: "zoom" | "trace" | "back" | "yours") => void;
 };
 
 const listeners: { [K in keyof Events]: Set<Events[K]> } = {
@@ -138,6 +176,7 @@ const listeners: { [K in keyof Events]: Set<Events[K]> } = {
   shift: new Set(),
   word: new Set(),
   say: new Set(),
+  show: new Set(),
 };
 
 /** Listen for an event. Returns the function that stops listening. */
@@ -150,6 +189,40 @@ export function on<K extends keyof Events>(name: K, fn: Events[K]): () => void {
 
 export function emit<K extends keyof Events>(name: K, ...args: Parameters<Events[K]>): void {
   for (const fn of listeners[name]) (fn as (...a: Parameters<Events[K]>) => void)(...args);
+}
+
+/**
+ * A touch on the picture at x, y in -1..1: the visitor's (inputs.ts) or the autopilot's. It
+ * takes the colour last read (S.hover) and what that colour is, so whoever touches sees to it
+ * that that is the colour there; it is recorded here, before anyone hears of the touch.
+ */
+export function tap(x: number, y: number, by: Toucher = "visitor"): void {
+  S.pulse = 1;
+  S.touch.uv.set(x * 0.5 + 0.5, y * 0.5 + 0.5);
+  S.touch.age = 0;
+  S.touch.color.copy(S.hover);
+  S.touch.element = elementOf(S.hover);
+  emit("tap", x, y, by);
+}
+
+/**
+ * Where the glass reads a colour back (-1..1), and which ask it answers: the place the
+ * autopilot is asking about, as that ask, or else the pointer's, as 0.
+ */
+export function whereToRead(): { x: number; y: number; ask: number } {
+  const at = S.probing ? S.probe : S.pointer;
+  return { x: at.x, y: at.y, ask: S.probing ? S.probeAsk : 0 };
+}
+
+/**
+ * The colour the glass read for `ask`. One read for the autopilot is kept only while that ask
+ * is still the one it waits on: an answer that comes after it has gone on to another place, or
+ * stopped asking, is the colour neither of that place nor of the pointer's.
+ */
+export function colourRead(ask: number, r: number, g: number, b: number): void {
+  if (ask !== 0 && !(S.probing && S.probeAsk === ask)) return;
+  S.hover.setRGB(r, g, b);
+  S.hoverAsk = ask;
 }
 
 /** The soonest one shift may follow another, in seconds: the longest a world takes to shift. */

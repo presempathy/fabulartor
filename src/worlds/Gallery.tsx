@@ -20,14 +20,12 @@ import { Color, ShaderMaterial, Vector2, Vector4 } from "three";
 import { ART, bank, N_INK } from "../art";
 import { COMMON, FULLSCREEN_VERT, glsl } from "../glsl";
 import { nextPiece, setPalette, Slot } from "../slots";
-import { damp, elementOf, emit, on, S } from "../state";
+import { damp, DOORS, elementOf, ELEMENTS, emit, on, S, WORLD_NAMES } from "../state";
 import { FullscreenTriangle } from "./parts";
 
 const SCALE = 4.2; // how many times smaller each picture is than the one holding it
 const SLOTS = 4;
 const TWISTS = [1, 0, -1, 2, -2];
-/** Which world each element's colour leads to (see ELEMENTS in state.ts). */
-const DOORS = [2, 4, 5, 1, 3, 3];
 
 const FRAG = glsl`
 precision highp sampler2DArray;
@@ -257,7 +255,7 @@ export function Gallery() {
       if (s.dive > 0.75) {
         s.dive = -1;
         S.focus = nearestPiece(s.diveColor);
-        emit("next", DOORS[s.diveElement]);
+        emit("next", WORLD_NAMES.indexOf(DOORS[ELEMENTS[s.diveElement]]));
       }
     }
 

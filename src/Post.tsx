@@ -15,6 +15,11 @@
 //   - swirl, kaleidoscope, melt, colour split, and the previous frame bleeding through.
 // How bright any of it may get is light.ts's: unless a site's local file turns whiteouts on, no
 // frame washes out to white.
+// Over a piece hung to be seen whole (the look world's, S.piece) the glass bends nothing, and
+// keeps a third of the rest: the drift of the colours apart, the frame before bleeding through,
+// the paint, and what a touch leaves (its glow, its negative, its flood of light). Its bending
+// comes back gradually from the piece's edge outward, so that edge is not dragged about. A melt
+// between worlds takes the piece with it like everything else.
 // The finished frame is handed back to the worlds (S.self) to hang as a picture of the site.
 import { useFrame, useThree } from "@react-three/fiber";
 import { BloomEffect, EffectComposer, EffectPass, Pass, RenderPass } from "postprocessing";
@@ -26,7 +31,10 @@ import { guides } from "./guides";
 import { tickInputs } from "./inputs";
 import { light, WHITEOUTS } from "./light";
 import { paint } from "./paint";
-import { clamp, damp, elementOf, emit, on, S } from "./state";
+import { clamp, colourRead, damp, emit, on, S, whereToRead, WORLD_NAMES, type WorldName } from "./state";
+
+/** How much of its paint, drift, bleed and touches the glass keeps over a piece hung to be seen whole. */
+const OVER_A_PIECE = 1 / 3;
 
 const TRIP_FRAG = glsl`
 precision highp sampler2DArray;
@@ -46,6 +54,8 @@ uniform float uEl[6];
 uniform vec3 uTint;
 uniform float uTime, uAspect, uMelt, uFeedback, uFbZoom, uFbRot, uKaleido, uSegments, uSwirl, uSplit, uHue, uGrain, uInvert;
 uniform float uFlood, uNegative, uRing, uKnee;
+uniform vec4 uPiece;   // a piece hung to be seen: its middle, half its width and height (0..1); no width for none
+uniform float uCalm;   // how far the glass keeps off it (0 while one world melts into the next)
 varying vec2 vUv;
 ${COMMON}
 
@@ -55,6 +65,14 @@ void main() {
   vec2 asp = vec2(uAspect, 1.0);
   vec2 p = (vUv - 0.5) * asp;
   vec2 eye = uPointer * 0.3 * asp;
+  // Over a piece hung to be seen the glass bends nothing and keeps a third of the rest. How
+  // far this point is outside that piece, in window heights (under 0: on it):
+  vec2 beside = (abs(vUv - uPiece.xy) - uPiece.zw) * asp;
+  float outside = length(max(beside, 0.0)) + min(max(beside.x, beside.y), 0.0);
+  float hung = uCalm * step(1e-4, uPiece.z);
+  float bend = 1.0 - hung * (1.0 - smoothstep(0.0, 0.3, outside));
+  float keep = 1.0 - hung * ${(1 - OVER_A_PIECE).toFixed(4)} * (1.0 - smoothstep(-0.02, 0.02, outside));
+  vec2 unbent = p;
 
   // --- what the last touch is doing to the glass ---------------------------------------
   vec2 touchAt = (uTouch.xy - 0.5) * asp;
@@ -86,10 +104,11 @@ void main() {
   a = abs(mod(a, seg) - seg * 0.5);
   p = mix(p, length(p) * vec2(cos(a), sin(a)), uKaleido);
   p += uMelt * 0.07 * vec2(sin(p.y * 7.0 + uTime * 2.3), cos(p.x * 6.0 - uTime * 1.9));
+  p = mix(unbent, p, bend);
   vec2 uv = mirror(p / asp + 0.5);
 
   // The three colours of the picture drift apart toward the edges.
-  vec2 dir = (uv - 0.5) * uSplit;
+  vec2 dir = (uv - 0.5) * uSplit * keep;
   vec3 col = vec3(texture2D(tInput, mirror(uv + dir)).r, texture2D(tInput, uv).g, texture2D(tInput, mirror(uv - dir)).b);
 
   // --- the eye -----------------------------------------------------------------------------
@@ -118,8 +137,8 @@ void main() {
   float hy = texture2D(tPaint, vUv + vec2(0.0, uPaintTexel.y)).a - texture2D(tPaint, vUv - vec2(0.0, uPaintTexel.y)).a;
   vec3 n = normalize(vec3(-hx * 2.2, -hy * 2.2, 1.0));
   vec3 light = normalize(vec3(-0.45, 0.6, 0.66));
-  float cover = smoothstep(0.12, 0.5, pt.a);
-  float shadow = smoothstep(0.12, 0.5, texture2D(tPaint, vUv + vec2(4.0, 5.0) * uPaintTexel).a);
+  float cover = smoothstep(0.12, 0.5, pt.a) * keep;
+  float shadow = smoothstep(0.12, 0.5, texture2D(tPaint, vUv + vec2(4.0, 5.0) * uPaintTexel).a) * keep;
   col *= 1.0 - 0.35 * shadow * (1.0 - cover);
   vec3 enamel = pt.rgb * (0.62 + 0.5 * max(dot(n, light), 0.0)) + vec3(1.0) * pow(max(dot(n, normalize(light + vec3(0.0, 0.0, 1.0))), 0.0), 40.0) * 0.55;
   col = mix(col, enamel, cover);
@@ -143,14 +162,14 @@ void main() {
   // --- the frame before this one, turned and drawn slightly larger, bleeds through ---------
   vec2 f = rot(uFbRot) * ((vUv - 0.5) * asp) * (1.0 - uFbZoom);
   vec3 prev = texture2D(tPrev, mirror(f / asp + 0.5)).rgb;
-  col = mix(col, prev, uFeedback);
+  col = mix(col, prev, uFeedback * keep);
 
   // --- what is left of the touch: glow, the negative, the flood of light -------------------
-  col += vec3(1.0, 0.36, 0.06) * uEl[0] * nearTouch * 0.55;
-  float negative = (1.0 - smoothstep(age * 0.9, age * 0.9 + 0.03, tr)) * uEl[4] * uNegative;
+  col += vec3(1.0, 0.36, 0.06) * uEl[0] * nearTouch * 0.55 * keep;
+  float negative = (1.0 - smoothstep(age * 0.9, age * 0.9 + 0.03, tr)) * uEl[4] * uNegative * keep;
   col = mix(col, vec3(1.0) - min(col, 1.0), negative);
-  col += uEl[5] * exp(-tr * 2.2) * uFlood;
-  col += vec3(0.5, 1.0, 0.6) * facet * 0.08;
+  col += uEl[5] * exp(-tr * 2.2) * uFlood * keep;
+  col += vec3(0.5, 1.0, 0.6) * facet * 0.08 * keep;
 
   col = hueShift(col, uHue);
   col = mix(col, vec3(1.0) - min(col, 1.0), uInvert);
@@ -189,9 +208,9 @@ void main() {
 const STILL = light({ t: 0, bored: 0, pulse: 0, bass: 0, melt: 0, pale: 0 }, WHITEOUTS);
 
 /** Worlds that fill the eye themselves (they can show another way of seeing); the rest get ink edges. */
-const SEES_ITSELF = [false, true, true, true, false, false];
+const SEES_ITSELF: Record<WorldName, boolean> = { look: false, gallery: false, curved: true, fold: true, fourth: true, dip: false, pour: false };
 /** How much each world lets the previous frame show through when nothing else is going on. */
-const BASE_FEEDBACK = [0.0, 0.1, 0.1, 0.14, 0.14, 0.0];
+const BASE_FEEDBACK: Record<WorldName, number> = { look: 0, gallery: 0, curved: 0.1, fold: 0.1, fourth: 0.14, dip: 0.14, pour: 0 };
 
 class TripPass extends Pass {
   readonly trip: ShaderMaterial;
@@ -256,6 +275,8 @@ class TripPass extends Pass {
         uNegative: { value: STILL.negative },
         uRing: { value: STILL.ring },
         uKnee: { value: STILL.knee },
+        uPiece: { value: S.piece },
+        uCalm: { value: 0 },
       },
     });
     this.copy = new ShaderMaterial({ ...flat, fragmentShader: COPY_FRAG, uniforms: { tDiffuse: { value: null } } });
@@ -282,10 +303,12 @@ class TripPass extends Pass {
     renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
     renderer.render(this.scene, this.camera);
 
-    // The colour under the pointer, read back without holding the frame up.
+    // The colour under the pointer, or at the place the autopilot asks about, read back without
+    // holding the frame up; the answer is handed back with the ask it is for.
     if (!this.picking) {
+      const { x, y, ask } = whereToRead();
       this.pick.uniforms.tDiffuse.value = this.a.texture;
-      (this.pick.uniforms.uAt.value as Vector2).set(S.pointer.x * 0.5 + 0.5, S.pointer.y * 0.5 + 0.5);
+      (this.pick.uniforms.uAt.value as Vector2).set(x * 0.5 + 0.5, y * 0.5 + 0.5);
       this.fullscreenMaterial = this.pick;
       renderer.setRenderTarget(this.picked);
       renderer.render(this.scene, this.camera);
@@ -293,7 +316,7 @@ class TripPass extends Pass {
       this.picking = true;
       renderer
         .readRenderTargetPixelsAsync(this.picked, 0, 0, 1, 1, this.bytes)
-        .then(() => S.hover.setRGB(this.bytes[0] / 255, this.bytes[1] / 255, this.bytes[2] / 255))
+        .then(() => colourRead(ask, this.bytes[0] / 255, this.bytes[1] / 255, this.bytes[2] / 255))
         // A failed read keeps the last colour read; it is said once, not every frame.
         .catch((error: unknown) => {
           if (!this.pickFailed) console.warn("fabulartor: the colour under the pointer could not be read back", error);
@@ -347,10 +370,8 @@ export function Post() {
   }, [composer, size, dpr]);
 
   useEffect(() => {
-    // A touch takes the colour it landed on. That colour is an element, and the element acts.
+    // A touch takes the colour it landed on (state.ts's tap). That colour is an element, and the element acts.
     const offTap = on("tap", () => {
-      S.touch.color.copy(S.hover);
-      S.touch.element = elementOf(S.hover);
       S.el[S.touch.element] = 1;
     });
     // A shift of dimension inside a world jolts the glass; leaving a world keeps a picture of it.
@@ -378,16 +399,18 @@ export function Post() {
     S.jolt = damp(S.jolt, 0, 0.3, dt);
 
     const u = trip.trip.uniforms;
+    const here = WORLD_NAMES[S.world];
     const melt = Math.max(S.melt, S.jolt * 0.7);
     u.uTime.value = S.t;
     u.uAspect.value = S.aspect;
     (u.uPointer.value as Vector2).copy(S.pointer);
     (u.uPaintTexel.value as Vector2).set(1 / paint.canvas.width, 1 / paint.canvas.height);
     (u.uTouch.value as Vector3).set(S.touch.uv.x, S.touch.uv.y, S.touch.age);
-    (u.uEye.value as Vector4).set(S.eyeAt.x, S.eyeAt.y, S.eye * 0.75, SEES_ITSELF[S.world] ? 0 : 1);
+    (u.uEye.value as Vector4).set(S.eyeAt.x, S.eyeAt.y, S.eye * 0.75, SEES_ITSELF[here] ? 0 : 1);
     (u.uTint.value as Color).set(S.palette[0] ?? "#ffd23f");
     u.uMelt.value = melt;
-    u.uFeedback.value = damp(u.uFeedback.value, clamp(BASE_FEEDBACK[S.world] + S.bored * 0.35 + melt * 0.9 + S.pulse * 0.1 + S.shake * 0.3, 0, 0.94), 0.12, dt);
+    u.uCalm.value = 1 - clamp(melt);
+    u.uFeedback.value = damp(u.uFeedback.value, clamp(BASE_FEEDBACK[here] + S.bored * 0.35 + melt * 0.9 + S.pulse * 0.1 + S.shake * 0.3, 0, 0.94), 0.12, dt);
     u.uFbZoom.value = 0.012 + S.bass * 0.04 + melt * 0.03 + Math.sin(S.t * 0.13) * 0.006;
     u.uFbRot.value = Math.sin(S.t * 0.071) * 0.012 + melt * 0.05 + S.swirl * 0.03;
     // The window's shape picks the kaleidoscope's symmetry; it folds in when the site is bored

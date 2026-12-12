@@ -126,6 +126,8 @@ either mode, and a wild build with `whiteouts = true` still has its invert.
 - The visitor's first move hands control back at once.
 - Tests with a fake clock: nothing before 6 s idle; it stops on input; beats come in order; the
   most saturated candidate wins; the table from element to world.
+  (Built as the candidate with the most chroma, its strongest channel less its weakest: the
+  reading and its reason are in `docs/brief.md`, and the test says chroma.)
 - **Done when** a recorded 2 minutes of idling in a clear build shows zooms, traces and taps
   with no whiteouts, and a wild build of the same commit idles as before (ghost hands, hops).
 
