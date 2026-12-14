@@ -21,8 +21,8 @@
 // comes back gradually from the piece's edge outward, so that edge is not dragged about. A melt
 // between worlds takes the piece with it like everything else; the jolt of a dimension shift
 // brings seven tenths of the glass back over it at its height, less as it fades (uCalm). The eye
-// is not one of those treatments: where the pointer rests on the piece it opens as it does
-// anywhere.
+// that opens where the pointer rests is kept to a third there too: its ink and its lid show
+// faintly over the piece, so they do not draw over the art it is hung to show.
 // The finished frame is handed back to the worlds (S.self) to hang as a picture of the site.
 import { useFrame, useThree } from "@react-three/fiber";
 import { BloomEffect, EffectComposer, EffectPass, Pass, RenderPass } from "postprocessing";
@@ -36,7 +36,7 @@ import { light, WHITEOUTS } from "./light";
 import { paint } from "./paint";
 import { clamp, colourRead, damp, emit, on, S, whereToRead, WORLD_NAMES, type WorldName } from "./state";
 
-/** How much of its paint, drift, bleed and touches the glass keeps over a piece hung to be seen whole. */
+/** How much of its paint, drift, bleed, touches and eye the glass keeps over a piece hung to be seen whole. */
 const OVER_A_PIECE = 1 / 3;
 
 const TRIP_FRAG = glsl`
@@ -127,11 +127,11 @@ void main() {
       float gx = tr2 + 2.0 * mr + br - tl - 2.0 * ml - bl;
       float gy = tl + 2.0 * tc + tr2 - bl - 2.0 * bc - br;
       vec3 ink = mix(vec3(0.96, 0.94, 0.9), uTint, 0.3) * smoothstep(0.08, 0.5, length(vec2(gx, gy)));
-      col = mix(col, ink, (1.0 - smoothstep(uEye.z * 0.84, uEye.z, er)));
+      col = mix(col, ink, (1.0 - smoothstep(uEye.z * 0.84, uEye.z, er)) * keep);
     }
     // The lid: a bright line, and a soft dark one inside it.
-    col *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.05, abs(er - uEye.z * 0.93))) * step(er, uEye.z);
-    col += mix(uTint, vec3(1.0), 0.5) * (1.0 - smoothstep(0.0, 0.011, abs(er - uEye.z))) * uRing;
+    col *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.05, abs(er - uEye.z * 0.93))) * step(er, uEye.z) * keep;
+    col += mix(uTint, vec3(1.0), 0.5) * (1.0 - smoothstep(0.0, 0.011, abs(er - uEye.z))) * uRing * keep;
   }
 
   // --- drip paint on the glass: thick enamel with a highlight and a shadow under it --------

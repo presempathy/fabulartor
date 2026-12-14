@@ -7,7 +7,8 @@
 // spot, and then the world that suits the piece. There: a while to arrive, two touches, each
 // on the most colourful of a few places it tries, and home, where the look has hung another
 // piece (it does each time it is come to), seen whole for a while first. The visitor's first
-// move takes everything back at once.
+// move takes everything back at once, and so does the help sheet opening: it never begins
+// behind an open sheet.
 //
 // Autopilot decides; it is told how things stand each frame and asks for things through its
 // hands, so it can be run against a made-up clock. `drive` is the one the page runs.
@@ -21,6 +22,8 @@ export type Rgb = { r: number; g: number; b: number };
 export type Now = {
   /** Seconds since the visitor last did anything. */
   idle: number;
+  /** The help sheet is open: the visitor is reading it, so it is not shown the art over their shoulder. */
+  reading: boolean;
   /** One world is giving way to the next. */
   melting: boolean;
   here: WorldName;
@@ -104,7 +107,7 @@ export class Autopilot {
   private trying: { places: Spot[]; read: (Rgb | null)[]; asked: number } | null = null;
 
   tick(dt: number, now: Now, hands: Hands): void {
-    if (now.idle < START) {
+    if (now.idle < START || now.reading) {
       if (this.driving) this.letGo(hands);
       return;
     }
@@ -185,7 +188,7 @@ export class Autopilot {
 }
 
 const pilot = new Autopilot();
-const now: Now = { idle: 0, melting: false, here: WORLD_NAMES[0], piece: null, seen: null, colour: "#888888" };
+const now: Now = { idle: 0, reading: false, melting: false, here: WORLD_NAMES[0], piece: null, seen: null, colour: "#888888" };
 const piece: Frame = { x: 0.5, y: 0.5, w: 0, h: 0 };
 const seen = { ask: 0, colour: S.hover };
 
@@ -213,6 +216,7 @@ export function drive(dt: number): void {
   // The flight turns toward a touch for a few seconds, then wanders again.
   S.aiming = damp(S.aiming, 0, 1.5, dt);
   now.idle = S.idle;
+  now.reading = S.reading;
   now.melting = S.melt > 0;
   now.here = WORLD_NAMES[S.world];
   piece.x = S.piece.x;

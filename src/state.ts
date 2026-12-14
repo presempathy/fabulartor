@@ -103,6 +103,8 @@ export const S = {
   energy: 0,
   idle: 3,
   bored: 0,
+  /** True while the help sheet is open (Hud.tsx): the autopilot waits until it is closed. */
+  reading: false,
   /** The eye that opens where the pointer rests: how open (0..1; all the way only while
    *  pressed) and where (0..1 on screen). */
   eye: 0,

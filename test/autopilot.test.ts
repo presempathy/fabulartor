@@ -19,7 +19,7 @@ const seconds = (span: number) => Math.round(span * 1000) / 1000;
 
 /** A site with nobody at it: what the autopilot is told each frame, and a record of what it did. */
 function rig(colourAt: (at: Spot) => Rgb | null = () => GREY) {
-  const now: Now = { idle: 6, melting: false, here: "look", piece: PIECE, seen: null, colour: "#ff2200" };
+  const now: Now = { idle: 6, reading: false, melting: false, here: "look", piece: PIECE, seen: null, colour: "#ff2200" };
   const did: { what: string; at: number }[] = [];
   const probed: Spot[] = [];
   const held = { probe: null as Spot | null, ask: 0, aim: null as Spot | null, taps: [] as { at: Spot; colour: Rgb | null }[] };
@@ -215,6 +215,31 @@ test("the visitor's first move takes everything back at once, and it starts over
   expect(site.did).toHaveLength(done);
   site.run(1);
   expect(site.whats().slice(done)).toEqual(["show zoom"]);
+});
+
+test("an open help sheet holds it: it does not begin behind the sheet, gives way if the sheet opens, and begins once it closes", () => {
+  const site = rig();
+  // Reading the sheet for a minute without moving: nothing is shown, touched or asked of the glass.
+  site.now.reading = true;
+  site.run(60);
+  expect(site.did).toEqual([]);
+  expect(site.probed).toEqual([]);
+  // The sheet closes with the visitor still idle: it begins at once.
+  site.now.reading = false;
+  site.frame();
+  expect(site.whats()).toEqual(["show zoom"]);
+  // Into the touch, then the sheet opens: everything is given back, as at the visitor's first move.
+  site.until("show back", 60);
+  for (let i = 0; i < 100 && !site.held.probe; i++) site.frame();
+  expect(site.held.probe).not.toBeNull();
+  site.now.reading = true;
+  site.frame();
+  expect(site.whats().slice(-1)).toEqual(["show yours"]);
+  expect(site.held.probe).toBeNull();
+  expect(site.held.aim).toBeNull();
+  const done = site.did.length;
+  site.run(30);
+  expect(site.did).toHaveLength(done);
 });
 
 test("an answer that is for the place asked about before is not taken for this one", () => {
@@ -485,7 +510,7 @@ test("away from the look the page's autopilot tries places on the window, whatev
     expect(asked).toHaveLength(8);
     // Whichever round of touches this is for the page's autopilot, the places are the window's:
     // within the middle of it, and not all on that frame (of eight spread across the window, at
-    // least one lies beyond the frame's side edges, which reach 0.4 of the way out).
+    // least one lies outside that frame, on any side of it).
     for (const at of asked) {
       expect(Math.abs(at.x)).toBeLessThanOrEqual(0.75);
       expect(Math.abs(at.y)).toBeLessThanOrEqual(0.7);

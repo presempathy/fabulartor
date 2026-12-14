@@ -192,6 +192,10 @@ export function Hud() {
   const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => takeDrops((files) => void addArt(files, setAdding)), []);
+  // The autopilot does not begin behind an open sheet (autopilot.ts).
+  useEffect(() => {
+    S.reading = sheet;
+  }, [sheet]);
 
   // The number changes with every input; reading it twice a second is plenty.
   useEffect(() => {
