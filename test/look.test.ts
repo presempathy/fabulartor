@@ -4,7 +4,7 @@
 // The look world's arithmetic: where its piece hangs, which part of it shows at a zoom, which of
 // its spots are worth going into, and how long its contour trace takes.
 import { expect, test } from "bun:test";
-import { arrives, frameOf, fromTile, hungWhole, movedFrom, pieceAt, salientSpots, touchAt, traceEnds, windowOf, TRACE } from "../src/look";
+import { arrives, eyeKeep, frameOf, fromTile, hungWhole, movedFrom, pieceAt, salientSpots, touchAt, traceEnds, windowOf, TRACE } from "../src/look";
 
 /** A picture `side` pixels square as RGBA bytes, rows from the bottom: `paint` gives each pixel's colour. */
 function picture(side: number, paint: (x: number, y: number) => [number, number, number]): Uint8Array {
@@ -207,4 +207,19 @@ test("a contour trace ends once its last lines, at the piece's farthest corner, 
   // From a corner of one twice as wide as high, the whole diagonal.
   expect(traceEnds({ x: 0, y: 0 }, 2)).toBeCloseTo((Math.hypot(2, 1) + TRACE.tail) / TRACE.speed, 9);
   expect(traceEnds({ x: 1, y: 1 }, 2)).toBeCloseTo(traceEnds({ x: 0, y: 0 }, 2), 9);
+});
+
+test("the eye is kept to a third when it opens on the hung piece at rest, and is whole beside it, with no piece, or while worlds melt", () => {
+  const piece = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
+  // On the piece, the glass at rest: a third of the eye (Andrew, 2026-12-13).
+  expect(eyeKeep({ x: 0.5, y: 0.52 }, piece, 1)).toBeCloseTo(1 / 3, 9);
+  expect(eyeKeep({ x: 0.69, y: 0.8 }, piece, 1)).toBeCloseTo(1 / 3, 9);
+  // Beside it, on any side: the whole eye.
+  for (const at of [{ x: 0.29, y: 0.52 }, { x: 0.71, y: 0.52 }, { x: 0.5, y: 0.21 }, { x: 0.5, y: 0.83 }]) expect(eyeKeep(at, piece, 1)).toBe(1);
+  // No piece hung (a frame with no width): the whole eye, wherever it opens.
+  expect(eyeKeep({ x: 0.5, y: 0.52 }, { ...piece, w: 0 }, 1)).toBe(1);
+  // As one world melts into the next the glass is its whole self over the piece, the eye too;
+  // at the height of a shift's jolt (calm 0.3) seven tenths of the glass is back: 1 - 0.3 * 2/3.
+  expect(eyeKeep({ x: 0.5, y: 0.52 }, piece, 0)).toBe(1);
+  expect(eyeKeep({ x: 0.5, y: 0.52 }, piece, 0.3)).toBeCloseTo(0.8, 9);
 });

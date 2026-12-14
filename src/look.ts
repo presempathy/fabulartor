@@ -14,6 +14,21 @@ export type Showing = { x: number; y: number; half: number };
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
+/** How much of its paint, drift, bleed, touches and eye the glass keeps over a piece hung to be seen whole (Post.tsx). */
+export const OVER_A_PIECE = 1 / 3;
+
+/**
+ * How strong the eye is (1: all of it) that opened at `at` (0..1 of the window) with a piece hung
+ * at `piece` (no width: none) and the glass `calm` (1 at rest, 0 while one world melts into the
+ * next; uCalm in Post.tsx): kept to OVER_A_PIECE where it opened on the piece at rest, as the
+ * rest of the glass is there, and whole beside it. An eye stays where it opened, so the whole
+ * eye takes one strength, with no seam where it overhangs the piece's edge.
+ */
+export function eyeKeep(at: Spot, piece: Frame, calm: number): number {
+  const on = piece.w > 0 && Math.abs(at.x - piece.x) <= piece.w && Math.abs(at.y - piece.y) <= piece.h;
+  return on ? 1 - calm * (1 - OVER_A_PIECE) : 1;
+}
+
 /** How much of the window a piece may take, across and up: the rest is its surroundings. */
 const ROOM = { w: 0.86, h: 0.72 };
 

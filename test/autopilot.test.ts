@@ -224,7 +224,9 @@ test("an open help sheet holds it: it does not begin behind the sheet, gives way
   site.run(60);
   expect(site.did).toEqual([]);
   expect(site.probed).toEqual([]);
-  // The sheet closes with the visitor still idle: it begins at once.
+  // The flag drops with the visitor idle past the threshold: it begins at once. (A press that
+  // closes the sheet is activity of its own: touch in src/inputs.ts sets idle back to 0, so on
+  // the page it then waits out the six seconds again.)
   site.now.reading = false;
   site.frame();
   expect(site.whats()).toEqual(["show zoom"]);
@@ -272,7 +274,7 @@ test("a glass that never answers does not hold it up: it touches the first place
 
 /** Runs `body` and then puts back everything of the shared state these tests touch. */
 function withState(body: () => void): void {
-  const plain = ["idle", "melt", "world", "pulse", "t", "steering", "strafe", "aiming", "probing", "probeAsk", "hoverAsk"] as const;
+  const plain = ["idle", "reading", "melt", "world", "pulse", "t", "steering", "strafe", "aiming", "probing", "probeAsk", "hoverAsk"] as const;
   const keep = Object.fromEntries(plain.map((name) => [name, S[name]]));
   const vectors = { pointer: S.pointer.clone(), aim: S.aim.clone(), probe: S.probe.clone(), uv: S.touch.uv.clone() };
   const hung = S.piece.clone();
@@ -481,6 +483,35 @@ test("a piece hangs for the autopilot only at the look, and only while its frame
   expect(hungAt("look", { ...frame, w: 0 })).toBeNull();
   // A frame the look left behind is no piece anywhere else.
   for (const here of ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const) expect(hungAt(here, frame)).toBeNull();
+});
+
+test("the page's autopilot reads the sheet from the shared state: nothing behind an open sheet, its beats once it is closed", () => {
+  withState(() => {
+    // The gallery, which every build has: there its first beat is a touch, begun by asking the glass about a place.
+    Object.assign(S, { idle: 0, melt: 0, world: WORLD_NAMES.indexOf("gallery"), reading: false });
+    // The page's autopilot is one for every test: a frame of the visitor's brings it to rest.
+    drive(0.05);
+    Object.assign(S, { idle: 60, reading: true });
+    const shown: string[] = [];
+    let taps = 0;
+    const offShow = on("show", (what) => void shown.push(what));
+    const offTap = on("tap", () => void taps++);
+    try {
+      for (let i = 0; i < 400; i++) drive(0.05);
+      expect(shown).toEqual([]);
+      expect(taps).toBe(0);
+      expect(S.probing).toBe(false);
+      S.reading = false;
+      drive(0.05);
+      expect(S.probing).toBe(true);
+    } finally {
+      offShow();
+      offTap();
+      // Leave the page's autopilot at rest for the tests after this one.
+      Object.assign(S, { idle: 0, reading: false });
+      drive(0.05);
+    }
+  });
 });
 
 test("away from the look the page's autopilot tries places on the window, whatever frame is left in the shared state", () => {

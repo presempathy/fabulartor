@@ -168,8 +168,9 @@ of the frame before and what a touch leaves are a third as strong. That holds wh
 at rest. As one world melts into the next the glass is its whole self over the piece too, and
 for the moment a shift of dimension jolts it, seven tenths of it come back there at the jolt's
 height, less as the jolt fades. The eye is kept to a third there too: where the pointer rests
-on the piece it opens as it does in the gallery and shows the piece's edges as ink, faintly, so
-the ink does not draw over the art.
+on the piece it opens as it does in the gallery and shows the piece's edges as ink, faintly (its
+lid too), so the ink does not draw over the art. The whole eye takes the strength of where it
+opened: one that opens beside the piece stays whole where it overhangs it, with no seam.
 
 **The autopilot** (`src/autopilot.ts`) begins once the visitor has done nothing for 6 seconds
 and stops at their first move, leaving what shows as it stands: a piece gone into stays where it
