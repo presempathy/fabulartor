@@ -9,8 +9,8 @@ import { Color } from "three";
 import { Autopilot, candidates, drive, hungAt, mostColourful, worldFor, type Hands, type Now, type Rgb } from "../src/autopilot";
 import { Pilot } from "../src/fly";
 import type { Spot } from "../src/look";
-import { colourRead, DOORS, ELEMENTS, elementOf, on, S, tap, whereToRead, WORLD_NAMES } from "../src/state";
-import { useUi } from "../src/store";
+import { colourRead, DOORS, ELEMENTS, elementOf, emit, on, S, tap, whereToRead, WORLD_NAMES } from "../src/state";
+import { closeSheet, hearSheet, toggleSheet, useUi } from "../src/store";
 
 const GREY: Rgb = { r: 0.5, g: 0.5, b: 0.5 };
 const PIECE = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
@@ -486,28 +486,40 @@ test("a piece hangs for the autopilot only at the look, and only while its frame
   for (const here of ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const) expect(hungAt(here, frame)).toBeNull();
 });
 
-test("the page's autopilot reads the sheet the page shows: nothing behind an open sheet, its beats once it is closed", () => {
+test("the page's autopilot reads the sheet as the page opens and closes it: nothing behind it, its beats once it is closed", () => {
   withState(() => {
     // The gallery, which every build has: there its first beat is a touch, begun by asking the glass about a place.
     Object.assign(S, { idle: 0, melt: 0, world: WORLD_NAMES.indexOf("gallery") });
     // The page's autopilot is one for every test: a frame of the visitor's brings it to rest.
     drive(0.05);
-    // The sheet as the Hud opens it (the ? button, the ? key, typing help): the Hud shows it from this same flag.
-    S.idle = 60;
-    useUi.setState({ sheet: true });
     const shown: string[] = [];
     let taps = 0;
     const offShow = on("show", (what) => void shown.push(what));
     const offTap = on("tap", () => void taps++);
+    // The Hud hears the word and the key this way, and its buttons call the other two.
+    const offSheet = hearSheet();
     try {
+      // Typed help opens the sheet: the visitor reads, and the autopilot shows nothing however long.
+      emit("word", "help");
+      S.idle = 60;
       for (let i = 0; i < 400; i++) drive(0.05);
       expect(shown).toEqual([]);
       expect(taps).toBe(0);
       expect(S.probing).toBe(false);
-      useUi.setState({ sheet: false });
+      // The ? key closes it, and the first beat begins.
+      emit("key", "?");
+      drive(0.05);
+      expect(S.probing).toBe(true);
+      // The ? button opens it again in the middle of that beat, which gives the place back...
+      toggleSheet();
+      drive(0.05);
+      expect(S.probing).toBe(false);
+      // ...and its close button lets the autopilot begin again.
+      closeSheet();
       drive(0.05);
       expect(S.probing).toBe(true);
     } finally {
+      offSheet();
       offShow();
       offTap();
       // Leave the page's autopilot at rest for the tests after this one.
