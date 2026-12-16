@@ -219,7 +219,7 @@ test("the eye is kept to a third when it opens on the hung piece at rest, and is
   // No piece hung (a frame with no width): the whole eye, wherever it opens.
   expect(eyeKeep({ x: 0.5, y: 0.52 }, { ...piece, w: 0 }, 1)).toBe(1);
   // As one world melts into the next the glass is its whole self over the piece, the eye too;
-  // at the height of a shift's jolt (calm 0.3) seven tenths of the glass is back: 1 - 0.3 * 2/3.
+  // at the height of a shift's jolt (calm 0.3) the eye is four fifths of itself: 1 - 0.3 * 2/3.
   expect(eyeKeep({ x: 0.5, y: 0.52 }, piece, 0)).toBe(1);
   expect(eyeKeep({ x: 0.5, y: 0.52 }, piece, 0.3)).toBeCloseTo(0.8, 9);
 });

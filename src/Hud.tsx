@@ -182,20 +182,15 @@ function OtherMode() {
 }
 
 export function Hud() {
-  const { ready, failed, progress, world, mic, tilt, sound } = useUi();
+  const { ready, failed, progress, world, mic, tilt, sound, sheet } = useUi();
   const [number, setNumber] = useState("");
   const [hint, setHint] = useState(0);
   const [read, setRead] = useState({ text: "", at: 0 });
   const [said, setSaid] = useState({ text: "", x: 0.5, y: 0.5, at: 0 });
-  const [sheet, setSheet] = useState(false);
   const [adding, setAdding] = useState<Adding>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => takeDrops((files) => void addArt(files, setAdding)), []);
-  // The autopilot does not begin behind an open sheet (autopilot.ts).
-  useEffect(() => {
-    S.reading = sheet;
-  }, [sheet]);
 
   // The number changes with every input; reading it twice a second is plenty.
   useEffect(() => {
@@ -215,10 +210,10 @@ export function Hud() {
     });
     const offSay = on("say", (text, x, y) => setSaid({ text, x, y, at: performance.now() }));
     const offWord = on("word", (word) => {
-      if (word === "help") setSheet(true);
+      if (word === "help") useUi.setState({ sheet: true });
     });
     const offKey = on("key", (key) => {
-      if (key === "?") setSheet((open) => !open);
+      if (key === "?") useUi.setState((ui) => ({ sheet: !ui.sheet }));
     });
     return () => {
       window.clearTimeout(tapTimer);
@@ -295,7 +290,7 @@ export function Hud() {
               </div>
             ))}
           </dl>
-          <button type="button" onClick={() => setSheet(false)}>
+          <button type="button" onClick={() => useUi.setState({ sheet: false })}>
             close
           </button>
         </section>
@@ -326,7 +321,7 @@ export function Hud() {
           <button type="button" aria-pressed={sound} onClick={() => toggleSound()} title="Sound on or off">
             {sound ? "loud" : "quiet"}
           </button>
-          <button type="button" aria-pressed={sheet} onClick={() => setSheet((open) => !open)} title="What everything does (?)">
+          <button type="button" aria-pressed={sheet} onClick={() => useUi.setState((ui) => ({ sheet: !ui.sheet }))} title="What everything does (?)">
             ?
           </button>
           {SITE.yourArt && (

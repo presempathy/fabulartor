@@ -19,10 +19,12 @@
 // keeps a third of the rest: the drift of the colours apart, the frame before bleeding through,
 // the paint, and what a touch leaves (its glow, its negative, its flood of light). Its bending
 // comes back gradually from the piece's edge outward, so that edge is not dragged about. A melt
-// between worlds takes the piece with it like everything else; the jolt of a dimension shift
-// brings seven tenths of the glass back over it at its height, less as it fades (uCalm). The eye
-// that opens where the pointer rests is kept to a third too where it opened on the piece, its
-// ink and its lid alike (uEyeKeep, eyeKeep in look.ts), so the art stays readable through it.
+// between worlds takes the piece with it like everything else; at the height of a dimension
+// shift's jolt the bending is back to seven tenths over it and the rest to four fifths, less as
+// it fades (uCalm). The eye that opens where the pointer rests follows the same glass where it
+// opened on the piece: the whole eye, ink, lid and ring together, a third as strong at rest,
+// whole in a melt, four fifths at a jolt's height (uEyeKeep, eyeKeep in look.ts), so the art
+// stays readable through it.
 // The finished frame is handed back to the worlds (S.self) to hang as a picture of the site.
 import { useFrame, useThree } from "@react-three/fiber";
 import { BloomEffect, EffectComposer, EffectPass, Pass, RenderPass } from "postprocessing";
@@ -118,6 +120,7 @@ void main() {
   vec2 ep = (vUv - uEye.xy) * asp;
   float er = length(ep);
   if (uEye.z > 0.002) {
+    vec3 under = col;
     if (uEye.w > 0.5) {
       // This world cannot show itself another way, so the eye shows its edges: the picture as ink.
       vec2 px = 1.5 / uRes;
@@ -127,11 +130,14 @@ void main() {
       float gx = tr2 + 2.0 * mr + br - tl - 2.0 * ml - bl;
       float gy = tl + 2.0 * tc + tr2 - bl - 2.0 * bc - br;
       vec3 ink = mix(vec3(0.96, 0.94, 0.9), uTint, 0.3) * smoothstep(0.08, 0.5, length(vec2(gx, gy)));
-      col = mix(col, ink, (1.0 - smoothstep(uEye.z * 0.84, uEye.z, er)) * uEyeKeep);
+      col = mix(col, ink, 1.0 - smoothstep(uEye.z * 0.84, uEye.z, er));
     }
     // The lid: a bright line, and a soft dark one inside it.
-    col *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.05, abs(er - uEye.z * 0.93))) * step(er, uEye.z) * uEyeKeep;
-    col += mix(uTint, vec3(1.0), 0.5) * (1.0 - smoothstep(0.0, 0.011, abs(er - uEye.z))) * uRing * uEyeKeep;
+    col *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.05, abs(er - uEye.z * 0.93))) * step(er, uEye.z);
+    col += mix(uTint, vec3(1.0), 0.5) * (1.0 - smoothstep(0.0, 0.011, abs(er - uEye.z))) * uRing;
+    // Ink, lid and ring are kept together, once: a third of the whole eye where it opened on a
+    // hung piece at rest, the whole eye anywhere else (uEyeKeep).
+    col = mix(under, col, uEyeKeep);
   }
 
   // --- drip paint on the glass: thick enamel with a highlight and a shadow under it --------

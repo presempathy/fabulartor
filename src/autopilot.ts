@@ -15,6 +15,7 @@
 import { Color } from "three";
 import type { Frame, Spot } from "./look";
 import { damp, DOORS, ELEMENTS, elementOf, emit, S, tap, WORLD_NAMES, type WorldName } from "./state";
+import { useUi } from "./store";
 
 export type Rgb = { r: number; g: number; b: number };
 
@@ -216,7 +217,7 @@ export function drive(dt: number): void {
   // The flight turns toward a touch for a few seconds, then wanders again.
   S.aiming = damp(S.aiming, 0, 1.5, dt);
   now.idle = S.idle;
-  now.reading = S.reading;
+  now.reading = useUi.getState().sheet;
   now.melting = S.melt > 0;
   now.here = WORLD_NAMES[S.world];
   piece.x = S.piece.x;

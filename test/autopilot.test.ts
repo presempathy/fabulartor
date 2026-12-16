@@ -10,6 +10,7 @@ import { Autopilot, candidates, drive, hungAt, mostColourful, worldFor, type Han
 import { Pilot } from "../src/fly";
 import type { Spot } from "../src/look";
 import { colourRead, DOORS, ELEMENTS, elementOf, on, S, tap, whereToRead, WORLD_NAMES } from "../src/state";
+import { useUi } from "../src/store";
 
 const GREY: Rgb = { r: 0.5, g: 0.5, b: 0.5 };
 const PIECE = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
@@ -274,7 +275,7 @@ test("a glass that never answers does not hold it up: it touches the first place
 
 /** Runs `body` and then puts back everything of the shared state these tests touch. */
 function withState(body: () => void): void {
-  const plain = ["idle", "reading", "melt", "world", "pulse", "t", "steering", "strafe", "aiming", "probing", "probeAsk", "hoverAsk"] as const;
+  const plain = ["idle", "melt", "world", "pulse", "t", "steering", "strafe", "aiming", "probing", "probeAsk", "hoverAsk"] as const;
   const keep = Object.fromEntries(plain.map((name) => [name, S[name]]));
   const vectors = { pointer: S.pointer.clone(), aim: S.aim.clone(), probe: S.probe.clone(), uv: S.touch.uv.clone() };
   const hung = S.piece.clone();
@@ -485,13 +486,15 @@ test("a piece hangs for the autopilot only at the look, and only while its frame
   for (const here of ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const) expect(hungAt(here, frame)).toBeNull();
 });
 
-test("the page's autopilot reads the sheet from the shared state: nothing behind an open sheet, its beats once it is closed", () => {
+test("the page's autopilot reads the sheet the page shows: nothing behind an open sheet, its beats once it is closed", () => {
   withState(() => {
     // The gallery, which every build has: there its first beat is a touch, begun by asking the glass about a place.
-    Object.assign(S, { idle: 0, melt: 0, world: WORLD_NAMES.indexOf("gallery"), reading: false });
+    Object.assign(S, { idle: 0, melt: 0, world: WORLD_NAMES.indexOf("gallery") });
     // The page's autopilot is one for every test: a frame of the visitor's brings it to rest.
     drive(0.05);
-    Object.assign(S, { idle: 60, reading: true });
+    // The sheet as the Hud opens it (the ? button, the ? key, typing help): the Hud shows it from this same flag.
+    S.idle = 60;
+    useUi.setState({ sheet: true });
     const shown: string[] = [];
     let taps = 0;
     const offShow = on("show", (what) => void shown.push(what));
@@ -501,14 +504,15 @@ test("the page's autopilot reads the sheet from the shared state: nothing behind
       expect(shown).toEqual([]);
       expect(taps).toBe(0);
       expect(S.probing).toBe(false);
-      S.reading = false;
+      useUi.setState({ sheet: false });
       drive(0.05);
       expect(S.probing).toBe(true);
     } finally {
       offShow();
       offTap();
       // Leave the page's autopilot at rest for the tests after this one.
-      Object.assign(S, { idle: 0, reading: false });
+      S.idle = 0;
+      useUi.setState({ sheet: false });
       drive(0.05);
     }
   });

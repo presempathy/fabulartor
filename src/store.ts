@@ -14,6 +14,8 @@ type Ui = {
   mic: boolean;
   tilt: boolean;
   sound: boolean;
+  /** The help sheet is open. The autopilot reads it here too, and does not begin behind it. */
+  sheet: boolean;
   set: (patch: Partial<Ui>) => void;
 };
 
@@ -25,5 +27,6 @@ export const useUi = create<Ui>((set) => ({
   mic: false,
   tilt: false,
   sound: false,
+  sheet: false,
   set: (patch) => set(patch),
 }));
