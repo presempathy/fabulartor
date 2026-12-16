@@ -4,7 +4,8 @@
 // What makes one site built from this engine its own: its name and the words about it, the
 // name it keeps a visitor's things under in their browser, the word that writes its name on the
 // glass, whether a visitor may bring their own pictures, whether the page makes some up when
-// the site's own do not come, and which of the engine's two modes it runs in. Each is set when
+// the site's own do not come, which of the engine's two modes it runs in, and where the same art
+// is in the other mode, when the site has built both. Each is set when
 // the site is built, from a VITE_SITE_* variable (the
 // environment, or a .env file Vite reads); one left unset or blank is fabulartor's own.
 // vite.config.ts checks them before a build, so a setting the page cannot use stops the build
@@ -35,6 +36,11 @@ export type Site = {
    */
   madeUp: boolean;
   mode: Mode;
+  /**
+   * Where the site's build in the other mode is, a path from this page or a web address: the page
+   * links to it by that mode's name. Empty, the page shows no such link.
+   */
+  other: string;
 };
 
 /**
@@ -45,6 +51,19 @@ export type Site = {
 export const WORDS_TAKEN = ["zoom back camera", "love", "pollock", "help", "godel"] as const;
 
 const length = (text: string) => [...text].length;
+
+/** A link the page may give: at most 200 characters a web address needs no escaping for, going to a web page by a path or an http(s) address. */
+function aLink(value: string): boolean {
+  if (length(value) > 200 || !/^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/.test(value)) return false;
+  // A path from this page, never one that starts //: that is another site with no scheme said.
+  if (value.startsWith("//")) return false;
+  try {
+    const { protocol } = new URL(value, "https://this.page.invalid/");
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
 /** The site the variables describe. Throws, naming the variable, on a value the page cannot use. */
 export function site(env: Readonly<Record<string, unknown>>): Site {
@@ -81,6 +100,7 @@ export function site(env: Readonly<Record<string, unknown>>): Site {
     yourArt: yourArt === "on",
     madeUp: madeUp === "on",
     mode: mode as Mode,
+    other: read("OTHER", "", aLink, "a path from this page or an http(s) address, of at most 200 characters a web address needs no escaping for"),
   };
 }
 

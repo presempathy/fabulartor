@@ -167,6 +167,20 @@ function Credit() {
   );
 }
 
+/** The same art in the site's other mode, where the site has built both (VITE_SITE_OTHER). */
+function OtherMode() {
+  if (!SITE.other) return null;
+  return SITE.mode === "clear" ? (
+    <a href={SITE.other} title="The same art, wild: the worlds as strange as they get">
+      wild
+    </a>
+  ) : (
+    <a href={SITE.other} title="The same art, clear: one piece at a time, seen whole">
+      clear
+    </a>
+  );
+}
+
 export function Hud() {
   const { ready, failed, progress, world, mic, tilt, sound } = useUi();
   const [number, setNumber] = useState("");
@@ -336,6 +350,7 @@ export function Hud() {
             </button>
           )}
           <Credit />
+          <OtherMode />
         </nav>
       </footer>
     </div>

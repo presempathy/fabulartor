@@ -60,6 +60,7 @@ type Seen = {
   hud: {
     name: string;
     tagline: string;
+    links: { text: string; href: string }[];
     yourArt: { button: boolean; picker: boolean; hint: boolean; sheet: boolean; drop: { prevented: boolean; effect: string; taken: number } };
   };
 };
@@ -87,6 +88,7 @@ test("a site's key names what it keeps in the browser; its name, tagline and wor
   expect(seen.hud).toEqual({
     name: "Harbour Prints",
     tagline: "ink on the tide",
+    links: [],
     yourArt: { button: true, picker: true, hint: true, sheet: true, drop: { prevented: true, effect: "copy", taken: 1 } },
   });
 }, 60_000);
@@ -148,6 +150,14 @@ test("a clear site has the look as its first world, with the six after it; its s
   expect(wild.alone).toEqual({ hint: ["it gets stranger when you leave it alone"], look: "" });
   expect(clear.alone.hint).toEqual(["leave it alone and it shows you the art"]);
   expect(clear.alone.look).toMatch(/whole.*into it.*lines.*another.*alone/s);
+}, 120_000);
+
+test("a site that builds both modes links each to the other by that mode's name; one that does not links to neither", () => {
+  const clear = page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off", VITE_SITE_MODE: "clear", VITE_SITE_OTHER: "wild/" }, "");
+  expect(clear.hud.links).toEqual([{ text: "wild", href: "wild/" }]);
+  const wild = page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off", VITE_SITE_OTHER: "../" }, "");
+  expect(wild.hud.links).toEqual([{ text: "clear", href: "../" }]);
+  expect(page({ ...HARBOUR, VITE_SITE_YOUR_ART: "off", VITE_SITE_MODE: "clear" }, "").hud.links).toEqual([]);
 }, 120_000);
 
 test("with made-up art on, the default, a site whose own art does not come shows made-up art", () => {
