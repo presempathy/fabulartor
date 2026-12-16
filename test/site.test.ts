@@ -15,6 +15,7 @@ test("a site with nothing set is fabulartor", () => {
     yourArt: true,
     madeUp: true,
     mode: "wild",
+    other: "",
   });
 });
 
@@ -29,6 +30,7 @@ test("a site's own settings replace each default, and blank ones keep it", () =>
     VITE_SITE_YOUR_ART: "off",
     VITE_SITE_MADE_UP: "off",
     VITE_SITE_MODE: "clear",
+    VITE_SITE_OTHER: " wild/ ",
   });
   expect(own).toEqual({
     name: "Harbour Prints",
@@ -40,11 +42,14 @@ test("a site's own settings replace each default, and blank ones keep it", () =>
     yourArt: false,
     madeUp: false,
     mode: "clear",
+    other: "wild/",
   });
   expect(site({ VITE_SITE_NAME: "   ", VITE_SITE_YOUR_ART: "on", VITE_SITE_MADE_UP: " " })).toMatchObject({ name: "fabulartor", yourArt: true, madeUp: true });
   expect(site({ VITE_SITE_MADE_UP: "on" })).toMatchObject({ madeUp: true });
   expect(site({ VITE_SITE_MODE: "wild" })).toMatchObject({ mode: "wild" });
   expect(site({ VITE_SITE_MODE: " " })).toMatchObject({ mode: "wild" });
+  // The other mode's build, as a path from this page or a whole web address.
+  for (const other of ["../", "/", "/clear/?from=wild", "https://wild.example.org/"]) expect(site({ VITE_SITE_OTHER: other })).toMatchObject({ other });
 });
 
 test("a setting the page cannot use stops the build and names the setting", () => {
@@ -69,6 +74,13 @@ test("a setting the page cannot use stops the build and names the setting", () =
     ["VITE_SITE_NAME", "n".repeat(61)],
     ["VITE_SITE_TAGLINE", "t".repeat(81)],
     ["VITE_SITE_DESCRIPTION", "d".repeat(301)],
+    ["VITE_SITE_OTHER", "javascript:alert(1)"], // a link, never a script
+    ["VITE_SITE_OTHER", " JavaScript:alert(1)"],
+    ["VITE_SITE_OTHER", "data:text/html,hi"],
+    ["VITE_SITE_OTHER", "mailto:art@example.org"],
+    ["VITE_SITE_OTHER", "wild page/"], // a space, or anything else a web address would have to escape
+    ["VITE_SITE_OTHER", 'wild/"'],
+    ["VITE_SITE_OTHER", "w".repeat(201)],
   ];
   for (const [name, value] of bad) expect(() => site({ [name]: value }), `${name}=${value}`).toThrow(name);
 });
