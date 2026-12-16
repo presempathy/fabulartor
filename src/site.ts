@@ -52,9 +52,11 @@ export const WORDS_TAKEN = ["zoom back camera", "love", "pollock", "help", "gode
 
 const length = (text: string) => [...text].length;
 
-/** A link the page may give: at most 200 characters a web address needs no escaping for, going to a web page. */
+/** A link the page may give: at most 200 characters a web address needs no escaping for, going to a web page by a path or an http(s) address. */
 function aLink(value: string): boolean {
   if (length(value) > 200 || !/^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/.test(value)) return false;
+  // A path from this page, never one that starts //: that is another site with no scheme said.
+  if (value.startsWith("//")) return false;
   try {
     const { protocol } = new URL(value, "https://this.page.invalid/");
     return protocol === "https:" || protocol === "http:";

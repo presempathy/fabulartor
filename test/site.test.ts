@@ -49,7 +49,7 @@ test("a site's own settings replace each default, and blank ones keep it", () =>
   expect(site({ VITE_SITE_MODE: "wild" })).toMatchObject({ mode: "wild" });
   expect(site({ VITE_SITE_MODE: " " })).toMatchObject({ mode: "wild" });
   // The other mode's build, as a path from this page or a whole web address.
-  for (const other of ["../", "/", "/clear/?from=wild", "https://wild.example.org/"]) expect(site({ VITE_SITE_OTHER: other })).toMatchObject({ other });
+  for (const other of ["../", "/", "/clear/?from=wild", "https://wild.example.org/", "http://wild.example.org/"]) expect(site({ VITE_SITE_OTHER: other })).toMatchObject({ other });
 });
 
 test("a setting the page cannot use stops the build and names the setting", () => {
@@ -81,6 +81,7 @@ test("a setting the page cannot use stops the build and names the setting", () =
     ["VITE_SITE_OTHER", "wild page/"], // a space, or anything else a web address would have to escape
     ["VITE_SITE_OTHER", 'wild/"'],
     ["VITE_SITE_OTHER", "w".repeat(201)],
+    ["VITE_SITE_OTHER", "//wild.example.org/"], // no scheme, yet another site: say https:// if it is meant
   ];
   for (const [name, value] of bad) expect(() => site({ [name]: value }), `${name}=${value}`).toThrow(name);
 });

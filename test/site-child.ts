@@ -131,8 +131,11 @@ const dragged = (type: string) => {
 };
 const over = dragged("dragover");
 const dropped = dragged("drop");
+const nav = /<nav[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "";
 const hud = {
   name: /<h1 class="mark">([^<]*)<\/h1>/.exec(html)?.[1],
+  // The footer's links, in order: what each says and where it goes.
+  links: [...nav.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, text]) => ({ text, href })),
   tagline: /<p class="sub">([^<]*)<\/p>/.exec(html)?.[1],
   yourArt: {
     button: />your art<\/button>/.test(html),
