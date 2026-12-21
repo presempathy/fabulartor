@@ -486,7 +486,7 @@ test("a piece hangs for the autopilot only at the look, and only while its frame
   for (const here of ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const) expect(hungAt(here, frame)).toBeNull();
 });
 
-test("the page's autopilot reads the sheet as the page opens and closes it: nothing behind it, its beats once it is closed", () => {
+test("the page's autopilot reads the sheet as the page opens and closes it: nothing behind it, its beats again once it is closed", () => {
   withState(() => {
     // The gallery, which every build has: there its first beat is a touch, begun by asking the glass about a place.
     Object.assign(S, { idle: 0, melt: 0, world: WORLD_NAMES.indexOf("gallery") });
@@ -496,7 +496,10 @@ test("the page's autopilot reads the sheet as the page opens and closes it: noth
     let taps = 0;
     const offShow = on("show", (what) => void shown.push(what));
     const offTap = on("tap", () => void taps++);
-    // The Hud hears the word and the key this way, and its buttons call the other two.
+    // The Hud hears the word and the key this way, and its buttons call the other two. Idle is
+    // held past the threshold here, so a closed sheet lets the next beat begin at once; on the
+    // page the press that closes it is the visitor doing something (touch in src/inputs.ts sets
+    // idle back to 0), so there the six seconds start over first.
     const offSheet = hearSheet();
     try {
       // Typed help opens the sheet: the visitor reads, and the autopilot shows nothing however long.
@@ -506,7 +509,7 @@ test("the page's autopilot reads the sheet as the page opens and closes it: noth
       expect(shown).toEqual([]);
       expect(taps).toBe(0);
       expect(S.probing).toBe(false);
-      // The ? key closes it, and the first beat begins.
+      // The ? key closes it, and with idle still past the threshold the first beat begins.
       emit("key", "?");
       drive(0.05);
       expect(S.probing).toBe(true);
@@ -514,7 +517,7 @@ test("the page's autopilot reads the sheet as the page opens and closes it: noth
       toggleSheet();
       drive(0.05);
       expect(S.probing).toBe(false);
-      // ...and its close button lets the autopilot begin again.
+      // ...and its close button lets it begin again, idle still past the threshold.
       closeSheet();
       drive(0.05);
       expect(S.probing).toBe(true);
