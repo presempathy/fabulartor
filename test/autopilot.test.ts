@@ -9,7 +9,8 @@ import { Color } from "three";
 import { Autopilot, candidates, drive, hungAt, mostColourful, worldFor, type Hands, type Now, type Rgb } from "../src/autopilot";
 import { Pilot } from "../src/fly";
 import type { Spot } from "../src/look";
-import { colourRead, DOORS, ELEMENTS, elementOf, on, S, tap, whereToRead, WORLD_NAMES } from "../src/state";
+import { colourRead, DOORS, ELEMENTS, elementOf, emit, on, S, tap, whereToRead, WORLD_NAMES } from "../src/state";
+import { closeSheet, hearSheet, toggleSheet, useUi } from "../src/store";
 
 const GREY: Rgb = { r: 0.5, g: 0.5, b: 0.5 };
 const PIECE = { x: 0.5, y: 0.52, w: 0.2, h: 0.3 };
@@ -19,7 +20,7 @@ const seconds = (span: number) => Math.round(span * 1000) / 1000;
 
 /** A site with nobody at it: what the autopilot is told each frame, and a record of what it did. */
 function rig(colourAt: (at: Spot) => Rgb | null = () => GREY) {
-  const now: Now = { idle: 6, melting: false, here: "look", piece: PIECE, seen: null, colour: "#ff2200" };
+  const now: Now = { idle: 6, reading: false, melting: false, here: "look", piece: PIECE, seen: null, colour: "#ff2200" };
   const did: { what: string; at: number }[] = [];
   const probed: Spot[] = [];
   const held = { probe: null as Spot | null, ask: 0, aim: null as Spot | null, taps: [] as { at: Spot; colour: Rgb | null }[] };
@@ -215,6 +216,33 @@ test("the visitor's first move takes everything back at once, and it starts over
   expect(site.did).toHaveLength(done);
   site.run(1);
   expect(site.whats().slice(done)).toEqual(["show zoom"]);
+});
+
+test("an open help sheet holds it: it does not begin behind the sheet, gives way if the sheet opens, and begins once it closes", () => {
+  const site = rig();
+  // Reading the sheet for a minute without moving: nothing is shown, touched or asked of the glass.
+  site.now.reading = true;
+  site.run(60);
+  expect(site.did).toEqual([]);
+  expect(site.probed).toEqual([]);
+  // The flag drops with the visitor idle past the threshold: it begins at once. (A press that
+  // closes the sheet is activity of its own: touch in src/inputs.ts sets idle back to 0, so on
+  // the page it then waits out the six seconds again.)
+  site.now.reading = false;
+  site.frame();
+  expect(site.whats()).toEqual(["show zoom"]);
+  // Into the touch, then the sheet opens: everything is given back, as at the visitor's first move.
+  site.until("show back", 60);
+  for (let i = 0; i < 100 && !site.held.probe; i++) site.frame();
+  expect(site.held.probe).not.toBeNull();
+  site.now.reading = true;
+  site.frame();
+  expect(site.whats().slice(-1)).toEqual(["show yours"]);
+  expect(site.held.probe).toBeNull();
+  expect(site.held.aim).toBeNull();
+  const done = site.did.length;
+  site.run(30);
+  expect(site.did).toHaveLength(done);
 });
 
 test("an answer that is for the place asked about before is not taken for this one", () => {
@@ -458,6 +486,50 @@ test("a piece hangs for the autopilot only at the look, and only while its frame
   for (const here of ["gallery", "curved", "fold", "fourth", "dip", "pour"] as const) expect(hungAt(here, frame)).toBeNull();
 });
 
+test("the page's autopilot reads the sheet as the page opens and closes it: nothing behind it, its beats once it is closed", () => {
+  withState(() => {
+    // The gallery, which every build has: there its first beat is a touch, begun by asking the glass about a place.
+    Object.assign(S, { idle: 0, melt: 0, world: WORLD_NAMES.indexOf("gallery") });
+    // The page's autopilot is one for every test: a frame of the visitor's brings it to rest.
+    drive(0.05);
+    const shown: string[] = [];
+    let taps = 0;
+    const offShow = on("show", (what) => void shown.push(what));
+    const offTap = on("tap", () => void taps++);
+    // The Hud hears the word and the key this way, and its buttons call the other two.
+    const offSheet = hearSheet();
+    try {
+      // Typed help opens the sheet: the visitor reads, and the autopilot shows nothing however long.
+      emit("word", "help");
+      S.idle = 60;
+      for (let i = 0; i < 400; i++) drive(0.05);
+      expect(shown).toEqual([]);
+      expect(taps).toBe(0);
+      expect(S.probing).toBe(false);
+      // The ? key closes it, and the first beat begins.
+      emit("key", "?");
+      drive(0.05);
+      expect(S.probing).toBe(true);
+      // The ? button opens it again in the middle of that beat, which gives the place back...
+      toggleSheet();
+      drive(0.05);
+      expect(S.probing).toBe(false);
+      // ...and its close button lets the autopilot begin again.
+      closeSheet();
+      drive(0.05);
+      expect(S.probing).toBe(true);
+    } finally {
+      offSheet();
+      offShow();
+      offTap();
+      // Leave the page's autopilot at rest for the tests after this one.
+      S.idle = 0;
+      useUi.setState({ sheet: false });
+      drive(0.05);
+    }
+  });
+});
+
 test("away from the look the page's autopilot tries places on the window, whatever frame is left in the shared state", () => {
   withState(() => {
     // The gallery, whichever number it has in this build: no piece hangs there to be seen whole.
@@ -485,7 +557,7 @@ test("away from the look the page's autopilot tries places on the window, whatev
     expect(asked).toHaveLength(8);
     // Whichever round of touches this is for the page's autopilot, the places are the window's:
     // within the middle of it, and not all on that frame (of eight spread across the window, at
-    // least one lies beyond the frame's side edges, which reach 0.4 of the way out).
+    // least one lies outside that frame, on any side of it).
     for (const at of asked) {
       expect(Math.abs(at.x)).toBeLessThanOrEqual(0.75);
       expect(Math.abs(at.y)).toBeLessThanOrEqual(0.7);

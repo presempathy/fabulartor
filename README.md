@@ -166,15 +166,19 @@ shift of dimension (Space, the shift button, a shake): at the look that is what 
 the hung piece the glass bends nothing, and its paint, its drift of the colours apart, its bleed
 of the frame before and what a touch leaves are a third as strong. That holds while the look is
 at rest. As one world melts into the next the glass is its whole self over the piece too, and
-for the moment a shift of dimension jolts it, seven tenths of it come back there at the jolt's
-height, less as the jolt fades. The eye is not one of those treatments:
-where the pointer rests on the piece it opens as it does in the gallery, and shows the piece's
-edges as ink.
+for the moment a shift of dimension jolts it, its bending comes back to seven tenths there at
+the jolt's height and the rest to four fifths, less as the jolt fades. The eye follows the same
+glass: where the pointer rests on the piece it opens as it does in the gallery and shows the
+piece's edges as ink, and the whole eye, ink, lid and ring, is a third as strong at rest, whole
+while worlds melt and four fifths at a jolt's height, so the art stays readable through it. The
+whole eye takes the strength of where it opened: one that opens beside the piece stays whole
+where it overhangs it, with no seam.
 
 **The autopilot** (`src/autopilot.ts`) begins once the visitor has done nothing for 6 seconds
 and stops at their first move, leaving what shows as it stands: a piece gone into stays where it
 is until the pointer moves. A move, a press (on the page's own buttons too), a key and a turn of
-the wheel are the visitor doing something; reading the sheet is not. Each thing the autopilot
+the wheel are the visitor doing something; reading the sheet is not, but while the sheet is open
+the autopilot does not begin, and opening it stops the autopilot as a move does. Each thing the autopilot
 does is given 4 to 8 seconds. At the look it goes into one of the piece's striking spots (the
 most colourful and contrasting parts of its tile, kept apart from each other on the piece),
 traces the contours from there, draws back, touches the most colourful of eight places it tries

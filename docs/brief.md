@@ -171,17 +171,18 @@ answer, where the site it came from said the paintings did not load.
 
 `docs/plan-clear-mode.md` is the plan for building these, written before any of it was.
 
-Taken while clear mode was built (2026-12-11), where Andrew's words left a choice. These are
-readings by the agent that built it, not decisions of his, and each is one line to change:
+Taken while clear mode was built (2026-12-11), where Andrew's words left a choice: readings by
+the agent that built it. Andrew settled them on 2026-12-13: the first seven confirmed as
+written, the last two changed (marked), so each row is now his decision:
 
-| Question | Reading taken | Where it is |
+| Question | Decision | Where it is |
 |---|---|---|
-| Where a clear visit begins | The look, every visit: the art seen as it is comes first, not a world picked by the hour. | `homes` in `src/manner.ts` |
-| Whether a clear site grows stranger when left alone | No. The autopilot takes the place of boredom: no kaleidoscope, hue swing or added feedback from idleness. | `bores` in `src/manner.ts` |
-| What "gives way at their first move" leaves behind | What shows stays as it stands: a piece gone into stays gone into, and the pointer moves it again. | `letGo` in `src/autopilot.ts` |
-| Where `zoom back camera` and Escape go on a clear site | Still the gallery, where the picture of the world left hangs. | `src/Director.tsx` |
-| How much less the ghost hands paint on a clear site | About a third as much; a loud room stirs them as before. | `ghosts` in `src/manner.ts` |
-| Which place is "the most colourful" | The one with the most chroma (its strongest channel less its weakest), where the plan said the most saturated: a nearly black pure hue is wholly saturated and hardly a colour on a screen. | `mostColourful` in `src/autopilot.ts` |
-| What the autopilot touches where the glass cannot say what colour is where | The first place it tried, with the colour last read, as a visitor's own touch takes it in such a browser: the touch still shows. | `choose` in `src/autopilot.ts` |
-| Whether reading the sheet is the visitor doing something | No. A move, a press (on the page's own buttons too), a key and the wheel are; so the autopilot can begin behind an open sheet. | `touch` in `src/inputs.ts` |
-| Whether the eye opens over the hung piece | Yes, as it does in the gallery: where the pointer rests an eye opens and shows the piece's edges as ink, at its full strength. (The curved, fold and fourth worlds fill the eye themselves, with another way of seeing; the look does not.) The calmer glass keeps a third of its paint, drift, bleed and touch over the piece, and the eye is not among them. | `SEES_ITSELF` and the eye in `src/Post.tsx` |
+| Where a clear visit begins | **Confirmed.** The look, every visit: the art seen as it is comes first, not a world picked by the hour. | `homes` in `src/manner.ts` |
+| Whether a clear site grows stranger when left alone | **Confirmed.** No. The autopilot takes the place of boredom: no kaleidoscope, hue swing or added feedback from idleness. | `bores` in `src/manner.ts` |
+| What "gives way at their first move" leaves behind | **Confirmed.** What shows stays as it stands: a piece gone into stays gone into, and the pointer moves it again. | `letGo` in `src/autopilot.ts` |
+| Where `zoom back camera` and Escape go on a clear site | **Confirmed.** Still the gallery, where the picture of the world left hangs. | `src/Director.tsx` |
+| How much less the ghost hands paint on a clear site | **Confirmed.** About a third as much; a loud room stirs them as before. | `ghosts` in `src/manner.ts` |
+| Which place is "the most colourful" | **Confirmed.** The one with the most chroma (its strongest channel less its weakest), where the plan said the most saturated: a nearly black pure hue is wholly saturated and hardly a colour on a screen. | `mostColourful` in `src/autopilot.ts` |
+| What the autopilot touches where the glass cannot say what colour is where | **Confirmed.** The first place it tried, with the colour last read, as a visitor's own touch takes it in such a browser: the touch still shows. | `choose` in `src/autopilot.ts` |
+| Whether reading the sheet is the visitor doing something | No. A move, a press (on the page's own buttons too), a key and the wheel are. **Changed:** but an open sheet holds the autopilot: it does not begin behind the sheet, and the sheet opening gives everything back as a move does. Asked, Andrew picked "Sheet holds autopilot" over keeping it as built. | `touch` in `src/inputs.ts`; `reading` in `src/autopilot.ts` |
+| Whether the eye opens over the hung piece | Yes, as it does in the gallery: where the pointer rests an eye opens and shows the piece's edges as ink. (The curved, fold and fourth worlds fill the eye themselves, with another way of seeing; the look does not.) **Changed:** it was at full strength; the calmer glass now keeps a third of the eye too, its ink, its lid and its ring, with its paint, drift, bleed and touch; like the rest of that glass the eye is whole while worlds melt and four fifths at a jolt's height (`eyeKeep` in `src/look.ts`). Asked, Andrew picked "Calm it to a third" over full strength or no eye. | `SEES_ITSELF` and the eye in `src/Post.tsx` |

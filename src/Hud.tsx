@@ -14,7 +14,7 @@ import { MANNER } from "./manner";
 import { SITE } from "./site";
 import { toggleSound } from "./sound";
 import { askShift, ELEMENTS, emit, on, S, WORLD_NAMES } from "./state";
-import { useUi } from "./store";
+import { closeSheet, hearSheet, toggleSheet, useUi } from "./store";
 
 export const HINTS = [
   "there is no goal",
@@ -182,12 +182,11 @@ function OtherMode() {
 }
 
 export function Hud() {
-  const { ready, failed, progress, world, mic, tilt, sound } = useUi();
+  const { ready, failed, progress, world, mic, tilt, sound, sheet } = useUi();
   const [number, setNumber] = useState("");
   const [hint, setHint] = useState(0);
   const [read, setRead] = useState({ text: "", at: 0 });
   const [said, setSaid] = useState({ text: "", x: 0.5, y: 0.5, at: 0 });
-  const [sheet, setSheet] = useState(false);
   const [adding, setAdding] = useState<Adding>(null);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -210,20 +209,13 @@ export function Hud() {
       tapTimer = window.setTimeout(() => setRead({ text: reading(S.touch.color, S.touch.element), at: performance.now() }), 60);
     });
     const offSay = on("say", (text, x, y) => setSaid({ text, x, y, at: performance.now() }));
-    const offWord = on("word", (word) => {
-      if (word === "help") setSheet(true);
-    });
-    const offKey = on("key", (key) => {
-      if (key === "?") setSheet((open) => !open);
-    });
     return () => {
       window.clearTimeout(tapTimer);
       offTap();
       offSay();
-      offWord();
-      offKey();
     };
   }, []);
+  useEffect(hearSheet, []);
   // What was read and what was said fade on their own.
   useEffect(() => {
     if (!read.text) return;
@@ -291,7 +283,7 @@ export function Hud() {
               </div>
             ))}
           </dl>
-          <button type="button" onClick={() => setSheet(false)}>
+          <button type="button" onClick={closeSheet}>
             close
           </button>
         </section>
@@ -322,7 +314,7 @@ export function Hud() {
           <button type="button" aria-pressed={sound} onClick={() => toggleSound()} title="Sound on or off">
             {sound ? "loud" : "quiet"}
           </button>
-          <button type="button" aria-pressed={sheet} onClick={() => setSheet((open) => !open)} title="What everything does (?)">
+          <button type="button" aria-pressed={sheet} onClick={toggleSheet} title="What everything does (?)">
             ?
           </button>
           {SITE.yourArt && (

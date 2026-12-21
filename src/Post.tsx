@@ -19,10 +19,12 @@
 // keeps a third of the rest: the drift of the colours apart, the frame before bleeding through,
 // the paint, and what a touch leaves (its glow, its negative, its flood of light). Its bending
 // comes back gradually from the piece's edge outward, so that edge is not dragged about. A melt
-// between worlds takes the piece with it like everything else; the jolt of a dimension shift
-// brings seven tenths of the glass back over it at its height, less as it fades (uCalm). The eye
-// is not one of those treatments: where the pointer rests on the piece it opens as it does
-// anywhere.
+// between worlds takes the piece with it like everything else; at the height of a dimension
+// shift's jolt the bending is back to seven tenths over it and the rest to four fifths, less as
+// it fades (uCalm). The eye that opens where the pointer rests follows the same glass where it
+// opened on the piece: the whole eye, ink, lid and ring together, a third as strong at rest,
+// whole in a melt, four fifths at a jolt's height (uEyeKeep, eyeKeep in look.ts), so the art
+// stays readable through it.
 // The finished frame is handed back to the worlds (S.self) to hang as a picture of the site.
 import { useFrame, useThree } from "@react-three/fiber";
 import { BloomEffect, EffectComposer, EffectPass, Pass, RenderPass } from "postprocessing";
@@ -33,11 +35,10 @@ import { COMMON, FULLSCREEN_VERT, glsl } from "./glsl";
 import { guides } from "./guides";
 import { tickInputs } from "./inputs";
 import { light, WHITEOUTS } from "./light";
+import { eyeKeep, OVER_A_PIECE, type Frame } from "./look";
 import { paint } from "./paint";
 import { clamp, colourRead, damp, emit, on, S, whereToRead, WORLD_NAMES, type WorldName } from "./state";
 
-/** How much of its paint, drift, bleed and touches the glass keeps over a piece hung to be seen whole. */
-const OVER_A_PIECE = 1 / 3;
 
 const TRIP_FRAG = glsl`
 precision highp sampler2DArray;
@@ -58,6 +59,7 @@ uniform vec3 uTint;
 uniform float uTime, uAspect, uMelt, uFeedback, uFbZoom, uFbRot, uKaleido, uSegments, uSwirl, uSplit, uHue, uGrain, uInvert;
 uniform float uFlood, uNegative, uRing, uKnee;
 uniform vec4 uPiece;   // a piece hung to be seen: its middle, half its width and height (0..1); no width for none
+uniform float uEyeKeep; // how strong the eye is: a third where it opened on a hung piece at rest (eyeKeep in look.ts)
 uniform float uCalm;   // how far the glass keeps off it: 1 at rest, 0 while one world melts into the next, 0.3 at the height of a shift's jolt
 varying vec2 vUv;
 ${COMMON}
@@ -118,6 +120,7 @@ void main() {
   vec2 ep = (vUv - uEye.xy) * asp;
   float er = length(ep);
   if (uEye.z > 0.002) {
+    vec3 under = col;
     if (uEye.w > 0.5) {
       // This world cannot show itself another way, so the eye shows its edges: the picture as ink.
       vec2 px = 1.5 / uRes;
@@ -127,11 +130,14 @@ void main() {
       float gx = tr2 + 2.0 * mr + br - tl - 2.0 * ml - bl;
       float gy = tl + 2.0 * tc + tr2 - bl - 2.0 * bc - br;
       vec3 ink = mix(vec3(0.96, 0.94, 0.9), uTint, 0.3) * smoothstep(0.08, 0.5, length(vec2(gx, gy)));
-      col = mix(col, ink, (1.0 - smoothstep(uEye.z * 0.84, uEye.z, er)));
+      col = mix(col, ink, 1.0 - smoothstep(uEye.z * 0.84, uEye.z, er));
     }
     // The lid: a bright line, and a soft dark one inside it.
     col *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.05, abs(er - uEye.z * 0.93))) * step(er, uEye.z);
     col += mix(uTint, vec3(1.0), 0.5) * (1.0 - smoothstep(0.0, 0.011, abs(er - uEye.z))) * uRing;
+    // Ink, lid and ring are kept together, once: a third of the whole eye where it opened on a
+    // hung piece at rest, the whole eye anywhere else (uEyeKeep).
+    col = mix(under, col, uEyeKeep);
   }
 
   // --- drip paint on the glass: thick enamel with a highlight and a shadow under it --------
@@ -211,6 +217,8 @@ void main() {
 const STILL = light({ t: 0, bored: 0, pulse: 0, bass: 0, melt: 0, pale: 0 }, WHITEOUTS);
 
 /** Worlds that fill the eye themselves (they can show another way of seeing); the rest get ink edges. */
+/** The look's piece as eyeKeep takes it, filled each frame from S.piece. */
+const hung: Frame = { x: 0.5, y: 0.5, w: 0, h: 0 };
 const SEES_ITSELF: Record<WorldName, boolean> = { look: false, gallery: false, curved: true, fold: true, fourth: true, dip: false, pour: false };
 /** How much each world lets the previous frame show through when nothing else is going on. */
 const BASE_FEEDBACK: Record<WorldName, number> = { look: 0, gallery: 0, curved: 0.1, fold: 0.1, fourth: 0.14, dip: 0.14, pour: 0 };
@@ -280,6 +288,7 @@ class TripPass extends Pass {
         uKnee: { value: STILL.knee },
         uPiece: { value: S.piece },
         uCalm: { value: 0 },
+        uEyeKeep: { value: 1 },
       },
     });
     this.copy = new ShaderMaterial({ ...flat, fragmentShader: COPY_FRAG, uniforms: { tDiffuse: { value: null } } });
@@ -413,6 +422,11 @@ export function Post() {
     (u.uTint.value as Color).set(S.palette[0] ?? "#ffd23f");
     u.uMelt.value = melt;
     u.uCalm.value = 1 - clamp(melt);
+    hung.x = S.piece.x;
+    hung.y = S.piece.y;
+    hung.w = S.piece.z;
+    hung.h = S.piece.w;
+    u.uEyeKeep.value = eyeKeep(S.eyeAt, hung, u.uCalm.value);
     u.uFeedback.value = damp(u.uFeedback.value, clamp(BASE_FEEDBACK[here] + S.bored * 0.35 + melt * 0.9 + S.pulse * 0.1 + S.shake * 0.3, 0, 0.94), 0.12, dt);
     u.uFbZoom.value = 0.012 + S.bass * 0.04 + melt * 0.03 + Math.sin(S.t * 0.13) * 0.006;
     u.uFbRot.value = Math.sin(S.t * 0.071) * 0.012 + melt * 0.05 + S.swirl * 0.03;
