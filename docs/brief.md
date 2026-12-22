@@ -194,11 +194,13 @@ written, the last two changed (marked), so each row is now his decision:
 2. "should behave same etc" (quoted as typed), read as: the same as the single-artist site
    already live on this engine.
 
-Readings by the agent that built it, not yet confirmed by Andrew:
+Readings by the agent that built it. Andrew confirmed the first on 2026-12-22 (asked whether
+whoever has this repository runs the command and sends the artist the zip: "yes"); the others
+are not yet confirmed:
 
 | Question | Reading | Where it is |
 |---|---|---|
-| What the "auto output" is | One command, `just site DIR --name "Artist"`, that writes a finished site and a zip of it to send. Not taken: a button in the page that saves a visitor's pictures as a site, which would need no tools at all but needs the site's settings, now fixed when it is built, to be read when the page loads. | `scripts/site.mjs` |
+| What the "auto output" is | **Confirmed.** One command, run by whoever has this repository, `just site DIR --name "Artist"`, that writes a finished site and a zip of it to send. Not taken: a button in the page that saves a visitor's pictures as a site, which would need no tools at all but needs the site's settings, now fixed when it is built, to be read when the page loads. | `scripts/site.mjs` |
 | What "just their art" means | Visitors' pictures off, made-up pictures off, the artist credited. | `scripts/site-plan.mjs` |
 | What "behave same" means | Both modes, clear at the root and wild in `wild/`, each linking to the other, from the same engine with nothing changed in it. | `scripts/site.mjs` |
 | Where the site goes online | Left to the artist: the output is plain files for any static host. | the output's `READ ME.txt` |
