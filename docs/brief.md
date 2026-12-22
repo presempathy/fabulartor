@@ -186,3 +186,19 @@ written, the last two changed (marked), so each row is now his decision:
 | What the autopilot touches where the glass cannot say what colour is where | **Confirmed.** The first place it tried, with the colour last read, as a visitor's own touch takes it in such a browser: the touch still shows. | `choose` in `src/autopilot.ts` |
 | Whether reading the sheet is the visitor doing something | No. A move, a press (on the page's own buttons too), a key and the wheel are. **Changed:** but an open sheet holds the autopilot: it does not begin behind the sheet, and the sheet opening gives everything back as a move does. Asked, Andrew picked "Sheet holds autopilot" over keeping it as built. | `touch` in `src/inputs.ts`; `reading` in `src/autopilot.ts` |
 | Whether the eye opens over the hung piece | Yes, as it does in the gallery: where the pointer rests an eye opens and shows the piece's edges as ink. (The curved, fold and fourth worlds fill the eye themselves, with another way of seeing; the look does not.) **Changed:** it was at full strength; the calmer glass now keeps a third of the eye too, its ink, its lid and its ring, with its paint, drift, bleed and touch; like the rest of that glass the eye is whole while worlds melt and four fifths at a jolt's height (`eyeKeep` in `src/look.ts`). Asked, Andrew picked "Calm it to a third" over full strength or no eye. | `SEES_ITSELF` and the eye in `src/Post.tsx` |
+
+## Ask 5: a finished site for each artist (2026-12-22)
+
+1. "give a auto output to individual artists too to use this with just their art easily" (quoted
+   as typed)
+2. "should behave same etc" (quoted as typed), read as: the same as the single-artist site
+   already live on this engine.
+
+Readings by the agent that built it, not yet confirmed by Andrew:
+
+| Question | Reading | Where it is |
+|---|---|---|
+| What the "auto output" is | One command, `just site DIR --name "Artist"`, that writes a finished site and a zip of it to send. Not taken: a button in the page that saves a visitor's pictures as a site, which would need no tools at all but needs the site's settings, now fixed when it is built, to be read when the page loads. | `scripts/site.mjs` |
+| What "just their art" means | Visitors' pictures off, made-up pictures off, the artist credited. | `scripts/site-plan.mjs` |
+| What "behave same" means | Both modes, clear at the root and wild in `wild/`, each linking to the other, from the same engine with nothing changed in it. | `scripts/site.mjs` |
+| Where the site goes online | Left to the artist: the output is plain files for any static host. | the output's `READ ME.txt` |

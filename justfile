@@ -41,6 +41,13 @@ dev: install
 art *args: install
 	@mise exec -- bun scripts/art.mjs "$@"
 
+# One artist's finished site from a folder of their pictures, as a folder and a .zip to send them
+# (needs ImageMagick 7 and zip):
+#   just site DIR --name "Artist" [--link URL] [--tagline TEXT] [--description TEXT] [--word WORD] [--key KEY] [--out DIR]
+[positional-arguments]
+site *args: install
+	@mise exec -- bun scripts/site.mjs "$@"
+
 gitleaks-check:
 	@mise exec -- gitleaks dir --config .gitleaks.toml --no-banner --no-color --redact --exit-code 1 .
 

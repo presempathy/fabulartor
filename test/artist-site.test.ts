@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright 2026 Andrew Briscoe and the fabulartor contributors
+
+// One artist's finished site: what it says about itself from a name alone, and a whole run, which
+// needs ImageMagick 7 (`magick`) and `zip`, and is skipped, saying so, without them.
+import { afterAll, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { settings } from "../scripts/site-plan.mjs";
+
+const root = join(import.meta.dir, "..");
+const scratch = mkdtempSync(join(tmpdir(), "fabulartor-artist-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+test("a name alone gives a whole site, with the artist's own pictures and no others", () => {
+  expect(settings({ name: " Zoë O'Hara " })).toEqual({
+    VITE_SITE_NAME: "Zoë O'Hara",
+    VITE_SITE_TAGLINE: "art, alive",
+    VITE_SITE_DESCRIPTION: "Zoë O'Hara: art, alive, with no goal at all.",
+    VITE_SITE_KEY: "zoe-o-hara",
+    VITE_SITE_WORD: "zoeohara",
+    VITE_SITE_LETTERS: "ZoëO'Hara",
+    VITE_SITE_YOUR_ART: "off",
+    VITE_SITE_MADE_UP: "off",
+  });
+});
+
+test("names the page cannot use as they are still give a site", () => {
+  // Too long for the glass: initials, or the start of a single word. The word is what was typed first.
+  expect(settings({ name: "Harbour Street Printmakers" })).toMatchObject({ VITE_SITE_LETTERS: "HSP", VITE_SITE_WORD: "harbourstreetprintmakers" });
+  expect(settings({ name: "Harbourprintmakers" })).toMatchObject({ VITE_SITE_LETTERS: "Harbourprint" });
+  // Holds "love", which the page already answers to: the engine's own word stays.
+  expect(settings({ name: "Ann Glover" })).not.toHaveProperty("VITE_SITE_WORD");
+  // No letter a to z at all: it needs a key, and says so.
+  expect(() => settings({ name: "北斎" })).toThrow("--key");
+  expect(settings({ name: "北斎", key: "hokusai" })).toMatchObject({ VITE_SITE_KEY: "hokusai", VITE_SITE_LETTERS: "北斎" });
+});
+
+test("an option the page cannot use is refused by the option's name", () => {
+  expect(() => settings({})).toThrow("--name");
+  expect(() => settings({ name: "n".repeat(61) })).toThrow("--name");
+  expect(() => settings({ name: "Zoë", key: "../elsewhere" })).toThrow("--key");
+  expect(() => settings({ name: "Zoë", word: "help" })).toThrow("--word");
+  expect(() => settings({ name: "Zoë", tagline: "t".repeat(81) })).toThrow("--tagline");
+});
+
+const run = (args: string[], env: Record<string, string> = {}) =>
+  spawnSync(process.execPath, [join(root, "scripts", "site.mjs"), ...args], { encoding: "utf8", timeout: 120_000, env: { ...process.env, ...env } });
+
+const canBuild = !!Bun.which("magick") && !!Bun.which("zip");
+if (!canBuild) console.warn("no magick or no zip: the whole artist's site build is not tested");
+
+test.skipIf(!canBuild)(
+  "a folder and a name become both modes, linked, with that artist's art, and a zip of them",
+  () => {
+    const pictures = join(scratch, "pictures");
+    mkdirSync(pictures);
+    spawnSync("magick", ["-seed", "1", "-size", "320x240", "plasma:fractal", join(pictures, "a.png")]);
+    const out = join(scratch, "out");
+    // Another site's settings in the environment must not reach this one.
+    const other = { VITE_SITE_NAME: "Somebody Else", VITE_SITE_WORD: "somebody", VITE_SITE_KEY: "Not A Key" };
+    const args = [pictures, "--name", "Zoë O'Hara", "--link", "https://example.org/", "--out", out];
+    const first = run(args, other);
+    if (first.status !== 0) console.error(first.stderr);
+    expect(first.status).toBe(0);
+    expect(readdirSync(out).sort()).toEqual(["zoe-o-hara", "zoe-o-hara.zip"]);
+
+    const site = join(out, "zoe-o-hara", "site");
+    for (const [page, mode, link] of [[site, "clear", "wild/"], [join(site, "wild"), "wild", "../"]]) {
+      const html = readFileSync(join(page, "index.html"), "utf8");
+      expect(html).toContain("<title>Zoë O&#39;Hara</title>");
+      const script = readFileSync(join(page, /src="\.\/(assets\/[^"]+\.js)"/.exec(html)![1]), "utf8");
+      expect(script).toMatch(new RegExp(`VITE_SITE_MODE:.${mode}\\W`));
+      expect(script).toContain(`VITE_SITE_OTHER:\`${link}\``);
+      expect(script).toMatch(/VITE_SITE_YOUR_ART:.off\W/);
+      expect(script).not.toContain("somebody");
+      const index = JSON.parse(readFileSync(join(page, "art", "index.json"), "utf8"));
+      expect(index.credit).toEqual({ text: "Zoë O'Hara", url: "https://example.org/" });
+      expect(index.color).toHaveLength(1);
+      expect(existsSync(join(page, "art", index.full, `${index.color[0].id}.webp`))).toBe(true);
+    }
+    const listed = spawnSync("zip", ["-sf", join(out, "zoe-o-hara.zip")], { encoding: "utf8" }).stdout;
+    expect(listed).toContain("zoe-o-hara/site/wild/index.html");
+    expect(listed).toContain("zoe-o-hara/READ ME.txt");
+
+    // Again with one more picture: the site is replaced, nothing of the first left.
+    spawnSync("magick", ["-seed", "2", "-size", "320x240", "plasma:fractal", join(pictures, "b.png")]);
+    expect(run(args).status).toBe(0);
+    expect(readdirSync(join(site, "art")).filter((entry) => entry.startsWith("set-"))).toHaveLength(1);
+    expect(JSON.parse(readFileSync(join(site, "art", "index.json"), "utf8")).color).toHaveLength(2);
+
+    // A run that fails leaves the last site as it was, and nothing of its own.
+    const empty = join(scratch, "empty");
+    mkdirSync(empty);
+    const failed = run([empty, ...args.slice(1)]);
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain("no pictures here");
+    expect(readdirSync(out).sort()).toEqual(["zoe-o-hara", "zoe-o-hara.zip"]);
+    expect(existsSync(join(site, "index.html"))).toBe(true);
+
+    // A folder this did not make is never replaced.
+    mkdirSync(join(out, "someone"));
+    writeFileSync(join(out, "someone", "kept.txt"), "");
+    const refused = run([pictures, "--name", "Someone", "--out", out]);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("was not made by this");
+    expect(readdirSync(join(out, "someone"))).toEqual(["kept.txt"]);
+  },
+  300_000,
+);
