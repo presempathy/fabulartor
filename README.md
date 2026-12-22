@@ -91,6 +91,38 @@ IndexedDB. Up to 128 pictures at a time; ones the browser cannot read (HEIC outs
 for example) are skipped. Then the page reloads with them, because the worlds write the number
 of pieces into their shaders when they load.
 
+## A finished site for one artist
+
+```bash
+just site ~/pictures/some-artist --name "Some Artist" --link https://example.com/
+```
+
+One folder of pictures and a name become a whole site that shows that artist's art and no
+other: [clear mode](#two-modes) at its root, wild mode in `wild/`, each linking to the other.
+It writes two things under `sites/` (git ignores it; `--out DIR` puts them elsewhere):
+
+| Output | What it is |
+|---|---|
+| `sites/some-artist/` | `site/`, the folder to put on any static host, with a `READ ME.txt` for the artist that says how, and the engine's licence. |
+| `sites/some-artist.zip` | The same, to send to them. |
+
+The folder is read as `just art` reads it ([above](#building-the-sites-art)), an `ink/` folder
+included, and everything else comes from the name unless an option says otherwise:
+
+| Option | Unset | The setting it gives ([below](#making-it-a-site-of-its-own)) |
+|---|---|---|
+| `--name` | (needed) | `VITE_SITE_NAME`, and the credit in the footer. |
+| `--link` | no link | Where the credit goes: the artist's own page, an `http(s)` address. |
+| `--tagline` | `art, alive` | `VITE_SITE_TAGLINE` |
+| `--description` | `Some Artist: art, alive, with no goal at all.` | `VITE_SITE_DESCRIPTION` |
+| `--key` | the name in lower case, with dashes: `some-artist` | `VITE_SITE_KEY`, and what the folder and the zip are called. A name with no letter a to z or digit in it needs one. |
+| `--word` | the name's first 24 letters a to z, or `fabulous` where the page cannot take those | `VITE_SITE_WORD`. It writes the name on the glass, or its initials when the name is over 12 characters. |
+
+Visitors' own pictures and made-up ones are both off. The build uses a scratch copy of the
+engine, so it neither reads nor changes this checkout's `public/art/` or `.env` files. Running
+it again for the same key makes the site anew and replaces the last one; a run that fails
+leaves that one as it was. It needs ImageMagick 7 and `zip`.
+
 ## Making it a site of its own
 
 A site built from this engine says who it is when it is built. Each setting is a `VITE_SITE_*`
@@ -259,6 +291,7 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 | `src/site.ts` | The site's own settings (`VITE_SITE_*`), and filling them into `index.html`. |
 | `local.ts` | What the machine building a site adds (`~/.config/fabulartor/KEY/config.toml`). |
 | `scripts/art.mjs` | The art build. |
+| `scripts/site.mjs`, `scripts/site-plan.mjs` | One artist's finished site, and what their name alone settles about it. |
 | `docs/brief.md` | What was asked for, and the decisions taken. |
 
 ## Not done
@@ -278,7 +311,8 @@ shown, is kept in the browser's storage, and is never sent anywhere.
   page keeps, the word it knows, the art it falls back to and the built page), how bright a frame
   may get with whiteouts and without, the machine's own file, and the folder build (which
   pictures become which pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
-  for want of it), and the mode: which worlds there are, how each mode carries itself, the
+  for want of it), one artist's finished site (what a name gives, and a whole build, which needs
+  `zip` too), and the mode: which worlds there are, how each mode carries itself, the
   look's arithmetic, and the autopilot run against a made-up clock and a made-up glass, with
   where the glass reads a colour and which answers it keeps. The
   look's picture, the calmer glass over its piece and the melt between worlds have no automated

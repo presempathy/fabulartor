@@ -2,6 +2,8 @@ node_modules/
 dist/
 # written by `just art DIR` from a folder of pictures (see README)
 public/art/
+# written by `just site DIR`: artists' finished sites
+sites/
 
 # a site's own settings (VITE_SITE_*, see README): kept out of this repository
 .env
