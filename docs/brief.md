@@ -204,3 +204,24 @@ are not yet confirmed:
 | What "just their art" means | Visitors' pictures off, made-up pictures off, the artist credited. | `scripts/site-plan.mjs` |
 | What "behave same" means | Both modes, clear at the root and wild in `wild/`, each linking to the other, from the same engine with nothing changed in it. | `scripts/site.mjs` |
 | Where the site goes online | Left to the artist: the output is plain files for any static host. | the output's `READ ME.txt` |
+
+## Ask 6: bringing an artist on (2026-12-23)
+
+1. "ok so like what next for this to make generally good onboarding forms etc?" (quoted as typed),
+   read as: what an artist goes through to get a site from this engine.
+2. "make plansfor all that in markdown durable and do a pr" (quoted as typed), of the four steps
+   the agent then proposed.
+
+`docs/onboarding/` holds the plans, written before any of it was built: a packet `just site` takes,
+a form that makes one in the browser, cropping in the form, and upload by signed-in artists.
+Andrew asked for the plans, not yet for the building.
+
+Readings by the agent that wrote them, none confirmed yet. What Andrew has to decide is listed in
+`docs/onboarding/README.md`:
+
+| Question | Reading | Not taken |
+|---|---|---|
+| Whose onboarding | An artist's, onto a site of their own from this engine. | A form kit for every project: the common parts come out when a second project needs them. |
+| What the form gives back | A file the artist sends, which `just site` takes as it is. No server until step 4. | Starting with the server: it waits on pawthentik's `web` system, which is designed and not built. |
+| What it asks | Pictures, a name, a link, and one tick for permission. The rest comes from the name, as `just site` already does. | A question for each setting. |
+| Where choices and crops are kept | In the packet, applied before `just art`, which still takes no manifest. | A manifest `just art` reads. |

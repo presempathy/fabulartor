@@ -299,6 +299,8 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 - The site's art in Telpher's lake (through hesellsheshells), uploads by signed-in people
   decided by pawthentik, and hosting on Telpher's server: planned in `docs/brief.md` (ask 2),
   not built.
+- A form an artist fills in to get a site of their own, with cropping and later upload: planned in
+  `docs/onboarding/`, not built.
 - A clear site finds a piece's striking spots in its tile, the middle of the piece cut square:
   the far ends of a wide or a tall piece are never gone into by the autopilot (the visitor's
   pointer reaches them).
