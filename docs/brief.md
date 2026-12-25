@@ -224,8 +224,13 @@ a form that makes one in the browser, cropping in the form, and upload by signed
 Andrew asked for the plans, not yet for the building.
 
 3. "merge #16" (2026-12-24, quoted as typed), answering the agent's question whether to merge the
-   plans and start building the packet. So the first step is built, and the later ones are not
-   asked for yet.
+   plans and start building the packet.
+4. "yes" (2026-12-24, quoted as typed), answering the agent's question whether to make `just site`
+   open with a double-click (Ask 5, item 3) and then start on the form. So the first two steps are
+   built. Putting the form online, cropping and upload are not asked for yet.
+5. "yes" (2026-12-24, quoted as typed), having been given the built form to look at, answering the
+   agent's question whether the words an artist ticks are right as they stand and whether to add
+   `fflate`.
 
 Readings by the agent that wrote them, none confirmed yet. What Andrew has to decide is listed in
 `docs/onboarding/README.md`:

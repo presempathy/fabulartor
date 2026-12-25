@@ -6,6 +6,25 @@ Branch `feat/artist-form`. Tier: medium. Needs [step 1](1-packet.md), whose rule
 **When it is done:** an artist opens a page, adds pictures, sees them move, types a name, and saves
 a packet that `just site` takes as it is.
 
+**Built 2026-12-24,** but for [putting it online](#putting-it-online). The README's "The form an
+artist fills in" says what it does now. What came out differently from the plan below, which is
+left as it was written:
+
+- **It is one file, and opens by double-clicking.** Andrew wants no port addresses ("no ports grr"),
+  so the engine is inside the form's page rather than beside it, and there is no `form/` folder.
+  `dist-form/index.html` is all there is to put online.
+- **The preview is handed the pictures, and keeps nothing.** The engine runs in a frame whose page the
+  form writes, with the art as addresses in memory. It does not go through what a visitor's own
+  pictures are kept in, so it works in a private window, and there is no page for a server to allow
+  in a frame. The credit in it is the artist's name once they have typed one; the title still says
+  fabulartor, and the page says so.
+- **A picture's ending comes from what it holds,** not from what it was called, so one with no ending
+  or the wrong one is taken and named rightly.
+- **The caps for the preview are guesses** until it is run on a real phone: 24 pictures, a third of
+  them drawings.
+
+Not done, of what is below: the look in Safari and on an iPhone, and with a screen reader.
+
 ## The page
 
 One page that reads from top to bottom. It is not a wizard: nothing is hidden behind a "next", and

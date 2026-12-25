@@ -29,7 +29,7 @@ const NOTE = "READ ME.txt";
 for (const name of Object.keys(process.env)) if (name.startsWith("VITE_SITE_")) delete process.env[name];
 const { settings } = await import("./site-plan.mjs");
 const { packet } = await import("./packet.mjs");
-const { oneFile } = await import("./one-file.mjs");
+const { artIn, oneFile } = await import("./one-file.mjs");
 const { isLink } = await import("../src/packet.ts");
 
 function stop(why, code = 1) {
@@ -106,7 +106,7 @@ try {
   const [clear, wild] = ["clear", "wild"].map((mode) => join(work, mode));
   build("clear", "?wild", clear);
   build("wild", "?", wild);
-  writeFileSync(join(made, `${key}.html`), oneFile(clear, wild, join(site, "art")));
+  writeFileSync(join(made, `${key}.html`), oneFile({ clear, wild }, artIn(join(site, "art"))));
 } catch (error) {
   // What failed has said why, above.
   stop(`no site was made (${error.message.split("\n")[0]})`);

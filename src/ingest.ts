@@ -274,6 +274,17 @@ async function bitmap(src: Picture): Promise<ImageBitmap | null> {
   return bmp;
 }
 
+/** The picture as a small copy, at most `max` pixels a side, for a page that only lists it; null when this browser cannot show it. */
+export async function small(src: Blob, max: number): Promise<Blob | null> {
+  const bmp = await bitmap(src);
+  if (!bmp) return null;
+  try {
+    return await encode(fit(bmp, max), 0.8);
+  } finally {
+    bmp.close();
+  }
+}
+
 /** A breath between pictures, so the page keeps drawing while the set is made. */
 const breathe = () => new Promise((done) => window.setTimeout(done, 0));
 

@@ -1,0 +1,391 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright 2026 Andrew Briscoe and the fabulartor contributors
+
+// The page an artist fills in: pictures, a name, a tick, and one file to send. Nothing leaves the
+// browser. What is right and wrong, and what is in the file, is plan.ts's to say.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { small } from "../ingest";
+import { pictureKind } from "../packet";
+import { draft as readDraft, keep, together } from "./keep";
+import { asLink, BLANK, type Draft, type Fault, faults, type Field, fromName, kept, needsKey, packetOf, PERMISSION, type Picture, type Place, sample, size } from "./plan";
+import { canMove, moving } from "./preview";
+import { zipOf } from "./zip";
+
+const KINDS = "JPG, PNG, HEIC, WebP, AVIF, GIF, TIFF or BMP";
+
+/** A place's fault, beside it. The empty line is always there, so a screen reader hears it fill. */
+const Wrong = ({ at, says }: { at: Place; says?: string }) => (
+  <span className="wrong" id={`${at}-wrong`} role="status">
+    {says && `▲ ${says}`}
+  </span>
+);
+
+function TextField(props: { at: Field; label: string; hint?: string; value: string; from?: string; says?: string; long?: boolean; type?: string; fill?: string; onText: (text: string) => void; onLeave?: () => void }) {
+  const { at, label, hint, value, from, says, long, type = "text", fill = "off", onText, onLeave } = props;
+  const shared = {
+    id: at,
+    value,
+    placeholder: from,
+    autoComplete: fill,
+    "aria-invalid": !!says,
+    "aria-describedby": `${hint ? `${at}-hint ` : ""}${at}-wrong`,
+    onChange: (event: { target: { value: string } }) => onText(event.target.value),
+    onBlur: onLeave,
+  };
+  return (
+    <div className="field">
+      <label htmlFor={at}>{label}</label>
+      {hint && <small id={`${at}-hint`}>{hint}</small>}
+      {long ? <textarea rows={3} {...shared} /> : <input type={type} autoCapitalize={type === "url" ? "none" : undefined} spellCheck={false} {...shared} />}
+      <Wrong at={at} says={says} />
+    </div>
+  );
+}
+
+/** One picture on the wall: a small copy of it (`thumb`; empty when this browser cannot show it) and its two marks. */
+function Tile({ picture, number, thumb, onMark }: { picture: Picture; number: number; thumb?: string; onMark: (mark: Partial<Picture>) => void }) {
+  const mark = (key: "ink" | "out", label: string): ReactNode => (
+    <label className="mark-box">
+      <input type="checkbox" checked={picture[key]} onChange={(event) => onMark({ [key]: event.target.checked })} aria-label={`Picture ${number}, ${picture.name}: ${label}`} />
+      {label}
+    </label>
+  );
+  return (
+    <li className={picture.out ? "tile out" : "tile"}>
+      <div className="hung">
+        {thumb ? <img src={thumb} alt={`Picture ${number}, ${picture.name}`} /> : <p>{thumb === undefined ? "…" : `${picture.name}: this browser cannot show this one. It will still be used. To see it here, open this page in Safari.`}</p>}
+        {picture.out && <strong>Left out</strong>}
+      </div>
+      {mark("ink", "Line drawing")}
+      {mark("out", "Leave out")}
+    </li>
+  );
+}
+
+/** The engine, showing the first of their pictures, made again once they have been still for a moment. */
+function Moving({ draft, thumbs }: { draft: Draft; thumbs: Record<string, string> }) {
+  const [able] = useState(canMove);
+  const [asked, setAsked] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [page, setPage] = useState("");
+  const [says, setSays] = useState("");
+  const before = useRef<Promise<unknown>>(Promise.resolve());
+  const release = useRef(() => {});
+  const now = useRef(draft);
+  now.current = draft;
+
+  const settled = draft.pictures.every(({ id }) => thumbs[id] !== undefined);
+  const shown = sample(draft, (id) => !!thumbs[id]);
+  const count = shown.color.length + shown.ink.length;
+  const which = [...shown.color.map(({ id }) => id), "|", ...shown.ink.map(({ id }) => id)].join();
+  const ready = able && asked && settled && shown.color.length > 0;
+
+  useEffect(() => {
+    if (!ready) return;
+    let gone = false;
+    const timer = window.setTimeout(() => {
+      // One at a time: two sets being made at once is more than a phone has room for.
+      before.current = before.current.then(async () => {
+        if (gone) return;
+        const { name, link } = now.current.said;
+        try {
+          const made = await moving(sample(now.current, (id) => !!thumbs[id]), name.trim() ? { text: name.trim(), url: asLink(link) } : undefined, (done, total) => !gone && setSays(`Mixing paint: ${Math.round((100 * done) / total)}%`));
+          if (gone) return made.release();
+          release.current();
+          release.current = made.release;
+          setPage(made.page);
+          setSays("");
+        } catch (error) {
+          if (!gone) setSays(`Your pictures could not be shown moving here (${(error as Error).message}). Your file will still be right.`);
+        }
+      });
+    }, 2500);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+    };
+    // The pictures by name, not the draft: typing a name does not start it again.
+  }, [ready, which]);
+
+  const all = kept(draft).length;
+  return (
+    <section aria-labelledby="moving">
+      <h2 id="moving">See it move</h2>
+      {!able && <p>This browser cannot show your pictures moving. Everything else here works, and your site will move.</p>}
+      {able && !all && <p>Your pictures move here once you have added some.</p>}
+      {able && !!all && settled && !shown.color.length && <p>This browser cannot show any of these pictures, so they cannot move here. They will on your site.</p>}
+      {able && !asked && shown.color.length > 0 && (
+        <button type="button" onClick={() => setAsked(true)}>
+          Start it moving
+        </button>
+      )}
+      {page && shown.color.length > 0 && <iframe title="Your pictures, moving" srcDoc={page} />}
+      {ready && !page && !says && <p>Waiting until you have finished adding.</p>}
+      <p role="status">{says || (page && count > 0 && `${count < all ? `This shows ${count} of your ${all} pictures; your site has them all. ` : ""}Your site says your name where this says fabulartor.`)}</p>
+    </section>
+  );
+}
+
+type Saved = { name: string; file: File; url: string };
+
+export function Form() {
+  const [draft, setDraft] = useState<Draft>(BLANK);
+  /** By picture: an address for its small copy, or "" when this browser cannot show it. Not there until it has been tried. */
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [turned, setTurned] = useState<string[]>([]);
+  const [tried, setTried] = useState(false);
+  const [linkLeft, setLinkLeft] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [over, setOver] = useState(false);
+  const [again, setAgain] = useState(false);
+  const [saving, setSaving] = useState("");
+  const [saved, setSaved] = useState<Saved | null>(null);
+  /** Whether this browser is keeping the draft: not asked yet, yes, no, or no because a later version's is there. */
+  const [keeping, setKeeping] = useState<"asking" | "yes" | "no" | "later">("asking");
+  const picker = useRef<HTMLInputElement>(null);
+  /** How many changes there have been, so a file still being packed knows it is out of date. */
+  const changes = useRef(0);
+
+  /** Every change goes through here: a file saved before it is no longer what is on the page. */
+  const change = useCallback((next: (now: Draft) => Draft) => {
+    changes.current++;
+    setDraft(next);
+    setTurned([]);
+    setSaving("");
+    setSaved((was) => {
+      if (was) URL.revokeObjectURL(was.url);
+      return null;
+    });
+  }, []);
+  const say = (field: Field) => (text: string) => change((now) => ({ ...now, said: { ...now.said, [field]: text } }));
+
+  useEffect(() => {
+    readDraft().then(
+      (found) => {
+        if (found && found !== "later") setDraft((now) => together(found, now));
+        setKeeping(found === "later" ? "later" : "yes");
+      },
+      () => setKeeping("no"),
+    );
+  }, []);
+
+  useEffect(() => {
+    if (keeping !== "yes") return;
+    const timer = window.setTimeout(() => keep(draft).catch(() => setKeeping("no")), 400);
+    return () => window.clearTimeout(timer);
+  }, [draft, keeping]);
+
+  // Small copies are made one at a time, since a phone's photo is large once it is opened.
+  const next = draft.pictures.find(({ id }) => thumbs[id] === undefined);
+  useEffect(() => {
+    if (!next) return;
+    let gone = false;
+    small(next.file, 360)
+      .catch(() => null)
+      .then((copy) => !gone && setThumbs((now) => ({ ...now, [next.id]: copy ? URL.createObjectURL(copy) : "" })));
+    return () => {
+      gone = true;
+    };
+  }, [next?.id]);
+
+  const add = useCallback(
+    async (files: File[]) => {
+      const found: Picture[] = [];
+      const not: string[] = [];
+      for (const file of files) {
+        // A folder dropped here, or a file that has gone since, cannot be read, and is no picture either.
+        const kind = await file.slice(0, 32).arrayBuffer().then((head) => pictureKind(new Uint8Array(head)), () => undefined);
+        if (kind) found.push({ id: crypto.randomUUID(), file, name: file.name, kind, ink: false, out: false });
+        else not.push(file.name);
+      }
+      if (found.length) change((now) => ({ ...now, pictures: [...now.pictures, ...found] }));
+      setTurned(not);
+    },
+    [change],
+  );
+
+  useEffect(() => {
+    const files = (event: DragEvent) => event.dataTransfer?.types.includes("Files");
+    const drag = (event: DragEvent) => {
+      if (!files(event)) return;
+      event.preventDefault();
+      setOver(true);
+    };
+    const leave = (event: DragEvent) => event.relatedTarget === null && setOver(false);
+    const drop = (event: DragEvent) => {
+      setOver(false);
+      if (!files(event)) return;
+      event.preventDefault();
+      void add([...(event.dataTransfer?.files ?? [])]);
+    };
+    window.addEventListener("dragover", drag);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", drag);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  }, [add]);
+
+  const all = faults(draft);
+  // One is said as soon as it is known; that a place is empty, and a link still being typed, can wait.
+  const said = (at: Place) => all.find((fault: Fault) => fault.at === at && (tried || (!fault.missing && (at !== "link" || linkLeft))))?.says;
+  const { name } = draft.said;
+  const from = fromName(name);
+  const pictures = kept(draft);
+  const drawings = pictures.filter((picture) => picture.ink).length;
+  const count = [`${pictures.length - drawings} picture${pictures.length - drawings === 1 ? "" : "s"}`, drawings && `${drawings} line drawing${drawings === 1 ? "" : "s"}`, draft.pictures.length > pictures.length && `${draft.pictures.length - pictures.length} left out`].filter(Boolean).join(", ");
+
+  async function save() {
+    setTried(true);
+    if (all.length) {
+      const { at } = all[0];
+      if (["tagline", "description", "word"].includes(at)) setOpen(true);
+      // After the page has drawn the fault, and opened what it is in.
+      requestAnimationFrame(() => document.getElementById(at)?.focus());
+      return;
+    }
+    const packet = packetOf(draft, new Date());
+    const as = changes.current;
+    try {
+      const zip = await zipOf(packet.files, (done) => as === changes.current && setSaving(`Packing ${done} of ${packet.files.length}`));
+      if (as !== changes.current) return setSaving("▲ Something changed while the file was being made. Save it again.");
+      const file = new File([zip], packet.name, { type: "application/zip" });
+      const url = URL.createObjectURL(file);
+      setSaved({ name: packet.name, file, url });
+      setSaving("");
+      Object.assign(document.createElement("a"), { href: url, download: packet.name }).click();
+    } catch (error) {
+      if (as === changes.current) setSaving(`▲ The file could not be made (${(error as Error).message}). If a picture has moved since you added it, leave it out and add it again.`);
+    }
+  }
+
+  function startAgain() {
+    Object.values(thumbs).forEach((url) => url && URL.revokeObjectURL(url));
+    setThumbs({});
+    setTried(false);
+    setLinkLeft(false);
+    setAgain(false);
+    change(() => BLANK);
+    window.scrollTo(0, 0);
+  }
+
+  const canShare = !!saved && !!navigator.canShare?.({ files: [saved.file] });
+  return (
+    <main className={over ? "over" : undefined}>
+      <header>
+        <h1>Your art, alive.</h1>
+        <p>Add your pictures and your name, and get back one file to send.</p>
+      </header>
+
+      <section aria-labelledby="yours">
+        <h2 id="yours">Your pictures</h2>
+        <button type="button" id="pictures" className="main" aria-describedby="pictures-note pictures-wrong" onClick={() => picker.current?.click()}>
+          Add pictures
+        </button>
+        <input ref={picker} type="file" multiple hidden accept="image/*,.heic,.heif,.avif,.tif,.tiff,.bmp" onChange={(event) => {
+          void add([...(event.target.files ?? [])]);
+          event.target.value = "";
+        }} />
+        <p id="pictures-note">Or drop them anywhere on this page. Photos of paintings and drawings are fine. Pictures stay on this device until you send the file.</p>
+        <Wrong at="pictures" says={said("pictures")} />
+        <p role="status" className="wrong">
+          {turned.length > 0 && `▲ ${turned.slice(0, 5).join(", ")}${turned.length > 5 ? ` and ${turned.length - 5} more` : ""}: not a picture this can use, which is ${KINDS}.`}
+        </p>
+        {draft.pictures.length > 0 && (
+          <>
+            <p role="status">{count}</p>
+            <p>Tick <b>Line drawing</b> for ink or pencil on paper. Leave out anything with people in it who have not said yes.</p>
+            <ul className="wall">
+              {draft.pictures.map((picture, at) => (
+                <Tile key={picture.id} picture={picture} number={at + 1} thumb={thumbs[picture.id]} onMark={(mark) => change((now) => ({ ...now, pictures: now.pictures.map((other) => (other.id === picture.id ? { ...other, ...mark } : other)) }))} />
+              ))}
+            </ul>
+            <p>Photos go in as they are. If your phone notes where a photo was taken, that is in the file you send. It is not in the site.</p>
+          </>
+        )}
+      </section>
+
+      <Moving draft={draft} thumbs={thumbs} />
+
+      <section aria-labelledby="you">
+        <h2 id="you">You</h2>
+        <TextField at="name" label="Your name" hint="As it should stand on the site." fill="name" value={name} says={said("name")} onText={say("name")} />
+        {needsKey(name) && <TextField at="key" label="Your name for the web" hint="Your site's files are called this, in the letters a to z: hokusai, for 北斎." value={draft.said.key} says={said("key")} onText={say("key")} />}
+        <TextField
+          at="link"
+          label="Your link"
+          hint="Your own page, if you have one. Your name on the site goes there."
+          type="url"
+          fill="url"
+          value={draft.said.link}
+          says={said("link")}
+          onText={say("link")}
+          onLeave={() => {
+            setLinkLeft(true);
+            if (asLink(draft.said.link) !== draft.said.link) say("link")(asLink(draft.said.link));
+          }}
+        />
+        <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+          <summary>The small print</summary>
+          <p>These are filled in from your name. Change one only if you want to.</p>
+          <TextField at="tagline" label="Under your name" from={from.tagline} value={draft.said.tagline} says={said("tagline")} onText={say("tagline")} />
+          <TextField at="description" label="What a search or a shared link says" from={from.description} long value={draft.said.description} says={said("description")} onText={say("description")} />
+          <TextField at="word" label="The hidden word" hint="Typed on the site, it writes your name on the glass." from={from.word} value={draft.said.word} says={said("word")} onText={(text) => say("word")(text.toLowerCase())} />
+        </details>
+      </section>
+
+      <section aria-labelledby="send">
+        <h2 id="send">Your file</h2>
+        <label className="agree">
+          <input type="checkbox" id="permission" checked={draft.agreed} aria-describedby="permission-wrong" onChange={(event) => change((now) => ({ ...now, agreed: event.target.checked }))} />
+          {PERMISSION}
+        </label>
+        <Wrong at="permission" says={said("permission")} />
+        <button type="button" className="main" onClick={() => void save()} disabled={saving.startsWith("Packing")}>
+          Save my packet
+        </button>
+        <p role="status">{saving || (saved && `Saved as ${saved.name} (${size(saved.file.size)}). Send it to the person who sent you here.`)}</p>
+        {saved && (
+          <p className="row">
+            {canShare && (
+              <button type="button" onClick={() => void navigator.share({ files: [saved.file] }).catch(() => undefined)}>
+                Send it from here
+              </button>
+            )}
+            <a href={saved.url} download={saved.name}>
+              Save it again
+            </a>
+          </p>
+        )}
+      </section>
+
+      <footer>
+        <p role="status">
+          {keeping === "yes" && "Kept on this device for now, so you can close this page and come back to it."}
+          {keeping === "no" && "This browser is not keeping your work: finish before you close the page."}
+          {keeping === "later" && "A newer version of this page left work on this device. It is still there, untouched, and what you do now is not kept."}
+        </p>
+        {draft !== BLANK && (
+          <p className="row">
+            {again ? (
+              <>
+                <span>This clears the pictures and answers on this page. The originals on your device stay.</span>
+                <button type="button" onClick={startAgain}>
+                  Clear them
+                </button>
+                <button type="button" onClick={() => setAgain(false)}>
+                  Keep them
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setAgain(true)}>
+                Start again
+              </button>
+            )}
+          </p>
+        )}
+      </footer>
+    </main>
+  );
+}

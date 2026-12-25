@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# written by `just form`: the form an artist fills in
+dist-form/
 # written by `just art DIR` from a folder of pictures (see README)
 public/art/
 # written by `just site DIR`: artists' finished sites

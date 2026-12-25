@@ -1,0 +1,271 @@
+/*
+  SPDX-License-Identifier: MIT OR Apache-2.0
+  Copyright 2026 Andrew Briscoe and the fabulartor contributors
+*/
+
+/* The engine's own night, ink and paint (src/styles.css), on a page that is read and filled in:
+   one column, the pictures and the moving preview the only things wider than the words. */
+:root {
+  color-scheme: dark;
+  --ink: #f6f1e6;
+  --quiet: #c9c2b4;
+  --night: #07060b;
+  --wall: #15131c;
+  --edge: #f6f1e655;
+  --sun: #ffd23f;
+  --wrong: #ff9dbd;
+  font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+  font-size: 106.25%;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--night);
+  color: var(--ink);
+}
+
+main {
+  display: grid;
+  gap: clamp(2.8rem, 7vw, 4.6rem);
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: clamp(2rem, 7vw, 5rem) max(1.1rem, env(safe-area-inset-right)) 4rem max(1.1rem, env(safe-area-inset-left));
+}
+
+/* While files are held over the page, it says where they will go; the frame would take them for its own. */
+main.over {
+  outline: 3px dashed var(--sun);
+  outline-offset: -0.6rem;
+}
+main.over iframe {
+  pointer-events: none;
+}
+
+h1,
+h2,
+summary {
+  font-family: "Didot", "Bodoni 72", "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2.7rem, 1.6rem + 5vw, 5rem);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+h2 {
+  margin: 0 0 1rem;
+  font-size: 1.7rem;
+  line-height: 1.15;
+}
+
+p {
+  max-width: 38rem;
+  margin: 0.7rem 0 0;
+}
+header p {
+  margin-top: 1rem;
+  font-size: 1.15rem;
+}
+p:empty {
+  display: none;
+}
+
+button,
+.row a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.4rem 1.2rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+button:hover,
+.row a:hover {
+  border-color: var(--ink);
+}
+button.main {
+  min-height: 3.25rem;
+  padding: 0.5rem 1.7rem;
+  border-color: var(--sun);
+  background: var(--sun);
+  color: var(--night);
+  font-weight: 600;
+}
+* + button.main {
+  margin-top: 0.9rem;
+}
+h2 + button.main {
+  margin-top: 0;
+}
+button.main:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(10.5rem, 44%), 1fr));
+  gap: 1.4rem 1.1rem;
+  margin: 1.4rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hung {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0.7rem;
+  background: var(--wall);
+}
+.hung img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.hung p {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.hung strong {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0.3rem 0.7rem;
+  background: var(--night);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.out img {
+  opacity: 0.25;
+}
+
+.mark-box,
+.agree {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+.mark-box {
+  font-size: 0.92rem;
+}
+.agree {
+  align-items: start;
+  max-width: 36rem;
+  padding: 0.6rem 0;
+}
+input[type="checkbox"] {
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin: 0;
+  accent-color: var(--sun);
+}
+
+iframe {
+  display: block;
+  width: 100%;
+  height: min(70vh, 40rem);
+  border: 0;
+  background: var(--wall);
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 34rem;
+  margin: 0 0 1.4rem;
+}
+.field label {
+  font-weight: 600;
+}
+.field small {
+  color: var(--quiet);
+  font-size: 0.88rem;
+}
+.field input,
+.field textarea {
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.2rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #f6f1e688;
+  border-radius: 6px;
+  background: var(--wall);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.field [aria-invalid="true"] {
+  border-color: var(--wrong);
+}
+::placeholder {
+  color: #aaa394;
+  opacity: 1;
+}
+
+.wrong {
+  color: var(--wrong);
+  font-weight: 600;
+}
+span.wrong {
+  display: block;
+}
+
+summary {
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+details[open] {
+  margin-bottom: 1rem;
+}
+details > p {
+  margin: 0 0 1.4rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+footer {
+  padding-top: 1.4rem;
+  border-top: 1px solid var(--edge);
+  color: var(--quiet);
+}

@@ -77,6 +77,7 @@ test.skipIf(!canBuild)(
       expect(script).toContain(`VITE_SITE_OTHER:\`${link}\``);
       expect(script).toMatch(/VITE_SITE_YOUR_ART:.off\W/);
       expect(script).not.toContain("somebody");
+      expect(script).not.toContain("made from these pictures"); // nothing of the artist's form
       expect(script).not.toContain(scratch); // no folder of the computer it was made on
       const index = JSON.parse(readFileSync(join(page, "art", "index.json"), "utf8"));
       expect(index.credit).toEqual({ text: "Zoë O'Hara", url: "https://example.org/" });

@@ -13,7 +13,7 @@ import { deflateRawSync } from "node:zlib";
 import { pictures } from "../scripts/art-plan.mjs";
 import { packet } from "../scripts/packet.mjs";
 import { settings } from "../scripts/site-plan.mjs";
-import { answers, isPicture } from "../src/packet.ts";
+import { answers, pictureKind } from "../src/packet.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "fabulartor-packet-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -122,10 +122,10 @@ test("answers this engine cannot be sure of are refused, naming the one at fault
 });
 
 test("a picture is known by its first bytes, whatever it is called", () => {
-  for (const kind of Object.keys(HEADS)) expect([kind, isPicture(head(kind))]).toEqual([kind, true]);
+  for (const kind of Object.keys(HEADS)) expect([kind, pictureKind(head(kind))]).toEqual([kind, kind.split(",")[0]]);
   const bytes = (text: string) => Uint8Array.from(Buffer.from(text, "latin1"));
   for (const other of ["", "\xff\xd8", "a letter to a friend, not a picture", "BMW, a letter about a motor car", "%PDF-1.7\n%\xe2\xe3\xcf\xd3 and so on and on", "<svg xmlns='http://www.w3.org/2000/svg'>", "\0\0\0\x20ftypisom\0\0\x02\0isomiso2mp41", "RIFF\x24\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0"]) {
-    expect([other, isPicture(bytes(other))]).toEqual([other, false]);
+    expect([other, pictureKind(bytes(other))]).toEqual([other, undefined]);
   }
 });
 

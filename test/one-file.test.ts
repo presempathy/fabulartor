@@ -7,7 +7,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { oneFile, start } from "../scripts/one-file.mjs";
+import { artIn, oneFile, start } from "../scripts/one-file.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fabulartor-one-file-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -36,7 +36,7 @@ mkdirSync(join(art, "set-1", "full"), { recursive: true });
 writeFileSync(join(art, "index.json"), '{ "credit": "Zoë" }');
 writeFileSync(join(art, "set-1", "full", "p.webp"), picture);
 
-const page = oneFile(built("clear", clear), built("wild", "wild()"), art);
+const page = oneFile({ clear: built("clear", clear), wild: built("wild", "wild()") }, artIn(art));
 
 /** The page's scripts as a browser finds them, and every file it would ask for. */
 async function parsed(html: string) {
@@ -98,15 +98,15 @@ test("the art the page asks for is the art inside it, and anything else is asked
 test("a build it cannot put whole into one page is refused, not half packed", () => {
   const wild = built("wild-too", "wild()");
   // A second file a build might come to ask for.
-  expect(() => oneFile(built("more", clear, '<link rel="modulepreload" href="./assets/more.js">'), wild, art)).toThrow("assets/more.js");
+  expect(() => oneFile({ clear: built("more", clear, '<link rel="modulepreload" href="./assets/more.js">'), wild })).toThrow("assets/more.js");
   const noScript = built("bare", clear);
   writeFileSync(join(noScript, "index.html"), "<!doctype html><body></body>");
-  expect(() => oneFile(noScript, wild, art)).toThrow("one script and one stylesheet");
+  expect(() => oneFile({ clear: noScript, wild })).toThrow("one script and one stylesheet");
   // A script in two parts names the second only inside itself.
   const parts = built("parts", clear);
   writeFileSync(join(parts, "assets", "world-c.js"), "");
-  expect(() => oneFile(parts, wild, art)).toThrow("world-c.js");
+  expect(() => oneFile({ clear: built("whole", clear), wild: parts })).toThrow("world-c.js");
   writeFileSync(join(art, "notes.txt"), "");
-  expect(() => oneFile(built("clear-too", clear), wild, art)).toThrow("notes.txt");
+  expect(() => artIn(art)).toThrow("notes.txt");
   rmSync(join(art, "notes.txt"));
 });
