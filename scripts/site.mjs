@@ -71,7 +71,9 @@ try {
   // The page drops a credit link that is not a web address, so one is refused here, where it is seen.
   if (of.link && !isLink(of.link)) throw new Error(`--link: ${JSON.stringify(of.link)} is not an http(s) address`);
 } catch (error) {
-  stop(`${error.message}\n${USAGE}`, 2);
+  // An answer that is at fault is not blamed on an option nobody gave.
+  const why = error.message.replace(/^--([a-z]+)/, (option, key) => (key in packed.answers && !(key in given.values) ? `artist.json: "${key}"` : option));
+  stop(`${why}\n${USAGE}`, 2);
 }
 for (const tool of ["magick", "zip"]) if (!Bun.which(tool)) stop(`${tool} is not installed, and this needs it`);
 

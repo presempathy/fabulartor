@@ -4,7 +4,7 @@
 // Reads an artist's packet: a folder of pictures with their answers beside them in artist.json, or
 // a .zip of one. A packet comes from somebody else, so all of it is looked at before ImageMagick
 // opens any of it.
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import { answers, isPicture, PICTURES } from "../src/packet.ts";
@@ -74,48 +74,54 @@ function head(file) {
   }
 }
 
-// What a Mac adds of its own, and hidden files: never listed, measured or unpacked.
+// What a Mac adds of its own, and hidden files: never counted, measured or unpacked.
 const EXCEPT = ["-x", "__MACOSX/*", ".*", "*/.*"];
 const excepted = (name) => /^__MACOSX\/|(^|\/)\./.test(name);
+/** A name that leads out of the packet, or that one unzip takes for a folder's and another does not. */
+const astray = (name) => /^\/|\\|(^|\/)\.\.(\/|$)/.test(name);
+
+/** Runs one of the tools a zip needs, for at most the five minutes the art build gives ImageMagick. */
+const run = (tool, ...args) => spawnSync(tool, args, { encoding: "utf8", maxBuffer: 2 ** 22, timeout: 300_000, stdio: ["ignore", "pipe", "pipe"] });
+/** Why a run of unzip failed, in its own words. */
+const said = ({ error, status, stderr }) => JSON.stringify(stderr?.split("\n").find((line) => line.trim() && !line.startsWith("caution:"))?.trim() ?? error?.message ?? `exit ${status}`);
 
 /** Unpacks the packet in the zip `file` inside `scratch` and returns its folder. What its list or its size gives away is refused before anything is unpacked. */
 function unpack(file, scratch, most) {
   if (!Bun.which("unzip")) throw new Error("unzip is not installed, and a .zip needs it");
-  const unzip = (...args) => execFileSync("unzip", args, { encoding: "utf8", maxBuffer: 2 ** 22, stdio: ["ignore", "pipe", "pipe"] });
-  let list;
-  try {
-    list = unzip("-Z", "-s", file);
-  } catch {
-    throw new Error("it could not be read as a zip: ask for it to be sent again");
-  }
+  const list = run("unzip", "-Z", "-s", file);
+  if (list.status !== 0) throw new Error(`it could not be read as a zip (${said(list)}): ask for it to be sent again`);
+  // Zip file size: 445 bytes, number of entries: 4
   // -rw-r--r--  2.0 unx     1234 b- defN 26-Dec-23 09:00 ink/002.png
   // The first letter is the kind of file, and a capital B or T is one with a password.
-  let files = 0;
-  for (const [, kind, sort, name] of list.matchAll(/^([-?\w])\S*\s+\d+\.\d\s+\S+\s+\d+\s+([bBtT])\S\s+\S+\s+\S+\s\S+\s(.*)$/gm)) {
+  const entries = [...list.stdout.matchAll(/^([-?\w])\S*\s+\d+\.\d\s+\S+\s+\d+\s+([bBtT])\S\s+\S+\s+\S+\s\S+\s(.*)$/gm)];
+  if (entries.length !== Number(/^Zip file size: .* number of entries: (\d+)$/m.exec(list.stdout)?.[1])) throw new Error("unzip lists something in it that this cannot follow: unpack it another way, and give the folder");
+  const names = [];
+  for (const [, kind, sort, name] of entries) {
+    if (astray(name)) throw new Error(`${JSON.stringify(name)} is a name that leads out of the packet, or may: ask for it to be zipped again`);
     if (excepted(name)) continue;
     if (/[lbcps]/.test(kind)) throw notPlain(name);
     if (/[BT]/.test(sort)) throw new Error("it has a password: ask for one without");
-    if (!name.endsWith("/")) files++;
+    if (!name.endsWith("/")) names.push(name);
   }
-  if (files > FILES) throw tooMany();
+  if (names.length > FILES) throw tooMany();
   // Read through once and counted, since the sizes in a zip's list are whatever its maker wrote there.
   // An empty password, here and below, so that unzip fails rather than stops to ask for one.
-  const size = execFileSync("sh", ["-c", 'f=$1; n=$2; shift 2; unzip -P "" -p "$f" "$@" | head -c "$n" | wc -c', "sh", file, String(most + 1), ...EXCEPT], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  if (Number(size) > most) throw tooBig();
+  const through = run("bash", "-o", "pipefail", "-c", 'f=$1; n=$2; shift 2; unzip -P "" -p "$f" "$@" | head -c "$n" | wc -c', "bash", file, String(most + 1), ...EXCEPT);
+  if (Number(through.stdout) > most) throw tooBig();
+  if (through.status !== 0) throw new Error(`it could not be read to its end (${said(through)}): ask for it to be sent again`);
 
   const to = mkdtempSync(join(scratch, "packet-"));
-  let failed = "";
-  try {
-    unzip("-qq", "-o", "-P", "", file, ...EXCEPT, "-d", to);
-  } catch (error) {
-    failed = String(error.stderr).split("\n").find((line) => line.trim() && !line.startsWith("caution:"))?.trim() ?? error.message;
-  }
+  const out = run("unzip", "-qq", "-o", "-P", "", file, ...EXCEPT, "-d", to);
   // Some tools zip files that nobody is given leave to read, or to remove.
-  execFileSync("chmod", ["-R", "u+rwX", to]);
-  // A Mac's unzip cannot write an accented name zipped on Windows, and calls that a full disk.
-  if (failed) throw new Error(`unzip could not unpack it (${JSON.stringify(failed)}): unpack it another way, by double-clicking it say, and give the folder`);
-  if (readdirSync(to, { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory()).length !== files) {
-    throw new Error("two files in it have the same name, or names this computer takes for the same: ask for them to be renamed");
+  run("chmod", "-R", "u+rwX", to);
+  // It was read to its end, so it is whole: what is left is a name or a disk unzip cannot write to.
+  // A Mac's cannot write an accented name zipped on Windows, and calls that a full disk.
+  if (out.status !== 0) throw new Error(`unzip could not unpack it (${said(out)}): unpack it another way, by double-clicking it say, and give the folder`);
+  const came = readdirSync(to, { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory()).length;
+  if (came !== names.length) {
+    const as = (name) => name.normalize("NFC").toLowerCase();
+    const twice = names.find((name, at) => names.findIndex((other) => as(other) === as(name)) < at);
+    throw new Error(`${came} files came out of the ${names.length} in it${twice ? `, since ${JSON.stringify(twice)} is there twice, or as good as` : ""}: ask for each to have a name of its own`);
   }
   // Zipped again by hand, a packet is often in a folder of its own.
   const top = readdirSync(to, { withFileTypes: true });

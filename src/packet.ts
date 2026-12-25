@@ -25,7 +25,7 @@ const VERSION = 1;
 const TEXTS = ["name", "link", "tagline", "description", "word", "key"] as const;
 export type Answers = Partial<Record<(typeof TEXTS)[number], string>>;
 
-/** Whether `value` is a day that was, as "2026-12-23". */
+/** Whether `value` is a day of the calendar, as "2026-12-23". */
 function isDay(value: unknown): boolean {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const day = new Date(`${value}T00:00:00Z`);
@@ -36,7 +36,7 @@ function isDay(value: unknown): boolean {
  * What the artist answered, as `settings()` takes it (scripts/site-plan.mjs), from what their
  * artist.json holds; one left blank is left out. Throws, naming the answer, when one is missing,
  * unknown or of the wrong kind, or when the artist did not say the art may be shown. Whether the
- * page can use an answer is for `settings()` to say.
+ * page can use an answer is for `settings()`, and `isLink`, to say.
  */
 export function answers(given: unknown): Answers {
   const wrong = (why: string) => new Error(`artist.json: ${why}`);

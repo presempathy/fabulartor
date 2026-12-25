@@ -11,8 +11,8 @@ differently from the plan below, which is left as it was written:
 - **The size is measured, not read from the zip's list.** A list can say anything: one that said ten
   bytes unpacked to 20 MB, and `unzip` called that a success. So the contents are read through once
   and counted before any are unpacked.
-- **Links and passwords are refused from the list, before unpacking.** What `unzip` does with a link
-  is not the same on a Mac and on Linux.
+- **Links, passwords and names that lead out of the packet are refused from the list, before
+  unpacking.** What `unzip` does with a link is not the same on a Mac and on Linux.
 - **Two files of the same name are refused.** `unzip` keeps the last and says nothing, and a Mac
   takes `A.jpg` and `a.jpg` for the same name, so a picture would have been lost.
 - **A Mac's `unzip` cannot write an accented name zipped on Windows or by a browser.** The message

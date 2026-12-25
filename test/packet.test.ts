@@ -40,18 +40,19 @@ const HEADS: Record<string, string> = {
 const head = (kind: string) => Uint8Array.from(Buffer.from(HEADS[kind], "hex"));
 const png = head("png");
 
-type Entry = { name: string; data: string | Uint8Array; packed?: boolean; mode?: number; says?: number; locked?: boolean };
+type Entry = { name: string; data: string | Uint8Array; packed?: boolean; mode?: number; says?: number; locked?: boolean; torn?: boolean };
 
 /**
  * A zip holding `entries`. Each is stored as it is and as a browser writes it, unless it says
  * otherwise: `packed` (compressed), `mode` (what kind of file Unix is told it is), `says` (the
- * size it claims, whatever it holds), `locked` (marked as needing a password).
+ * size it claims, whatever it holds), `locked` (marked as needing a password), `torn` (not what
+ * was put in, by its own checksum).
  */
 function zipOf(entries: Entry[]): string {
   const files: Buffer[] = [];
   const list: Buffer[] = [];
   let at = 0;
-  for (const { name, data, packed, mode, says, locked } of entries) {
+  for (const { name, data, packed, mode, says, locked, torn } of entries) {
     const raw = Buffer.from(data as string);
     const body = packed ? deflateRawSync(raw) : raw;
     const common = Buffer.alloc(26);
@@ -59,7 +60,7 @@ function zipOf(entries: Entry[]): string {
     common.writeUInt16LE(0x800 | (locked ? 1 : 0), 2);
     common.writeUInt16LE(packed ? 8 : 0, 4);
     common.writeUInt16LE(0x5b97, 8);
-    common.writeUInt32LE(Bun.hash.crc32(raw), 10);
+    common.writeUInt32LE(torn ? 1 : Bun.hash.crc32(raw), 10);
     common.writeUInt32LE(body.length, 14);
     common.writeUInt32LE(says ?? raw.length, 18);
     common.writeUInt16LE(Buffer.byteLength(name), 22);
@@ -92,7 +93,8 @@ function folderOf(files: Record<string, string | Uint8Array>): string {
 test("an artist's answers make the site the same options make, and one left blank is one left out", () => {
   const of = { name: "Zoë O'Hara", link: "https://example.org/", tagline: "paper, alive", description: "Paper.", word: "paper", key: "zoe" };
   expect(answers({ fabulartor: 1, ...of, permission })).toEqual(of);
-  expect(settings(answers({ ...least, link: "", tagline: " " }))).toEqual(settings({ name: "Some Artist" }));
+  expect(settings(answers({ fabulartor: 1, ...of, permission }))).toEqual(settings(of));
+  expect(answers({ ...least, link: "", tagline: " " })).toEqual({ name: "Some Artist" });
 });
 
 test("answers this engine cannot be sure of are refused, naming the one at fault", () => {
@@ -173,7 +175,10 @@ test.skipIf(!canUnzip)("a zip gives the same packet however it was zipped", () =
   };
   for (const [how, entries] of Object.entries(zips)) {
     const got = packet(zipOf(entries), fresh());
-    expect([how, got.answers, pictures(got.pictures).length, pictures(got.pictures)[0]]).toEqual([how, { name: "Some Artist" }, 2, "001.png"]);
+    const second = entries.some(({ name }) => name.includes("Zoë 2")) ? "ink/Zoë 2.png" : "ink/002.png";
+    const all = (readdirSync(got.pictures, { recursive: true }) as string[]).map((name) => name.normalize("NFC")).sort();
+    // Nothing hidden and nothing a Mac added: only what the artist put there.
+    expect([how, got.answers, all]).toEqual([how, { name: "Some Artist" }, ["001.png", "artist.json", "ink", second]]);
   }
   // A full set zipped in Finder has a second, hidden file for each of its pictures: not counted.
   const full = Array.from({ length: 512 }, (_, i) => [{ name: `p/${i}.png`, data: png }, { name: `__MACOSX/p/._${i}.png`, data: "x" }]).flat();
@@ -190,12 +195,15 @@ test.skipIf(!canUnzip)("a zip that is not a safe packet is refused, saying why, 
     ['"d"', [first, { name: "d", data: outside, mode: 0o120777 }, { name: "d/001.png", data: png, mode: 0o100644 }]],
     ["password", [first, { ...picture, locked: true }]],
     ["600", [first, ...Array.from({ length: 600 }, (_, i) => ({ name: `${i}.txt`, data: "" }))]],
+    ...["../out.png", "a/../../out.png", join(outside, "out.png"), "..\\out.png", "a\\..\\..\\out.png"].map((name) => [JSON.stringify(name), [first, { ...picture, name }]]),
+    ["read to its end", [first, { ...picture, torn: true }]],
     // Its own list says ten bytes.
     ["too big", [first, { name: "001.png", data: "0".repeat(90_000), packed: true, says: 10, mode: 0o100644 }]],
   ] as [string, Entry[]][]) {
-    const into = fresh();
+    const into = join(fresh(), "into");
+    mkdirSync(into);
     expect(() => packet(zipOf(entries), into, 50_000)).toThrow(why);
-    expect([why, readdirSync(into)]).toEqual([why, []]);
+    expect([why, readdirSync(into), readdirSync(dirname(into))]).toEqual([why, [], ["into"]]);
   }
   expect(readdirSync(outside)).toEqual([]);
 });
@@ -203,7 +211,7 @@ test.skipIf(!canUnzip)("a zip that is not a safe packet is refused, saying why, 
 test.skipIf(!canUnzip)("a zip that would lose a picture, or is no packet, is refused", () => {
   const first: Entry = { name: "artist.json", data: artist };
   const twice = zipOf([first, { name: "001.png", data: png }, { name: "001.png", data: head("jpg") }]);
-  expect(() => packet(twice, fresh())).toThrow("same name");
+  expect(() => packet(twice, fresh())).toThrow('"001.png" is there twice');
   expect(() => packet(zipOf([first, { name: "001.jpg", data: "a letter" }]), fresh())).toThrow('"001.jpg"');
   expect(() => packet(zipOf([{ name: "001.png", data: png }]), fresh())).toThrow("no artist.json");
   // Two folders: neither is the one wrapped round everything.
@@ -220,7 +228,8 @@ const complaint = (...args: string[]) => spawnSync(process.execPath, [site, ...a
 test("an option beats the packet's answer, and what is left of the packet is held to the options' rules", () => {
   const long = "t".repeat(81);
   const dir = folderOf({ "artist.json": JSON.stringify({ ...least, tagline: long, link: "example.org" }), "001.png": png });
-  expect(complaint(dir)).toStartWith("--tagline:");
+  expect(complaint(dir)).toStartWith('artist.json: "tagline":');
   // The packet's tagline is put right, so the next thing wrong with it is said instead.
-  expect(complaint(dir, "--tagline", "paper, alive")).toStartWith("--link:");
+  expect(complaint(dir, "--tagline", "paper, alive")).toStartWith('artist.json: "link":');
+  expect(complaint(dir, "--tagline", `${long}t`)).toStartWith("--tagline:");
 });

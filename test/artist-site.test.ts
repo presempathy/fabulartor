@@ -156,7 +156,7 @@ test.skipIf(!canUnpack)(
     const byHand = join(scratch, "by-hand");
     expect(run([given, "--name", "Zoë O'Hara", "--link", "https://example.org/", "--tagline", "paper, alive", "--out", byHand]).status).toBe(0);
 
-    const answers = { fabulartor: 1, name: "Zoë O'Hara", link: "https://example.org/", permission: { words: "It is mine and may be shown.", date: "2026-12-23" } };
+    const answers = { fabulartor: 1, name: "Zoë O'Hara", link: "https://example.org/", tagline: "not this one", permission: { words: "It is mine and may be shown.", date: "2026-12-23" } };
     writeFileSync(join(given, "artist.json"), JSON.stringify(answers));
     const zip = join(scratch, "zoe.zip");
     expect(spawnSync("zip", ["-qr", zip, "."], { cwd: given }).status).toBe(0);

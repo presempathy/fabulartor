@@ -146,8 +146,9 @@ just site ~/Downloads/some-artist.zip
 option given on the command line beats the packet's answer.
 
 A packet comes from somebody else, so it is looked through before any of it is used. It is refused,
-saying which file and what to do, when it holds a link, a file with a picture's name that is no
-picture, two files of the same name, more than 600 files or more than 4 GiB, or needs a password.
+naming the file, when it holds a link, a file with a picture's name that is no picture, two files
+of the same name, or a name that leads out of it; and refused when it needs a password or holds
+more than 600 files or more than 4 GiB. Each refusal says what to do.
 A folder with no `artist.json` is your own, and is used as it is. Keep the packet: it is the only
 record of the artist's permission.
 
