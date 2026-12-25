@@ -91,9 +91,11 @@ mkdirSync(engine);
 for (const part of ["index.html", "package.json", "tsconfig.json", "vite.config.ts", "local.ts", "src", "scripts"]) cpSync(join(root, part), join(engine, part), { recursive: true });
 symlinkSync(join(root, "node_modules"), join(engine, "node_modules"));
 
-const made = join(work, key);
+// In a folder of its own: an artist may be called Wild, or Engine, as folders here are.
+const done = join(work, "done");
+const made = join(done, key);
 const site = join(made, "site");
-mkdirSync(made);
+mkdirSync(made, { recursive: true });
 const bun = (args, env = {}) => execFileSync(process.execPath, args, { cwd: engine, stdio: "inherit", env: { ...process.env, ...env } });
 try {
   bun(["scripts/art.mjs", pictures, "--credit", name, ...(of.link ? ["--credit-url", of.link] : [])]);
@@ -137,11 +139,11 @@ The pictures are yours. The code that moves them is fabulartor; its licence is i
 engine-license.txt and covers the code alone.
 `,
 );
-execFileSync("zip", ["-qrX", `${key}.zip`, key], { cwd: work, stdio: "inherit" });
+execFileSync("zip", ["-qrX", `${key}.zip`, key], { cwd: done, stdio: "inherit" });
 
 rmSync(folder, { recursive: true, force: true });
 renameSync(made, folder);
-renameSync(join(work, `${key}.zip`), zip);
+renameSync(join(done, `${key}.zip`), zip);
 console.log(`
 ${name}: ${folder}
 to look:  ${join(folder, `${key}.html`)} (opens by double-clicking)

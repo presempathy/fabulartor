@@ -2,8 +2,8 @@
 // Copyright 2026 Andrew Briscoe and the fabulartor contributors
 
 // A site as one page that opens by double-clicking. A browser lets a page opened from a file run
-// what is written in it and nothing beside it: no script of the usual kind, no fetch(). So both
-// modes and the art go into the page, and its requests for art are answered from there.
+// what is written in it, and neither run nor fetch a file beside it. So both modes and the art go
+// into the page, and its requests for art are sent to addresses that hold the art themselves.
 import { readdirSync, readFileSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 
@@ -62,5 +62,7 @@ export function artIn(dir) {
  */
 export function oneFile({ clear, wild }, art = {}) {
   const first = parts(clear);
-  return joined(first, [holding("clear", first.script), ...(wild ? [holding("wild", parts(wild).script)] : []), holding("art", art), `<script>(${start})(window, document);</script>`]);
+  const second = wild && parts(wild);
+  if (second && second.style !== first.style) throw new Error("the two modes' stylesheets differ, and one page has one");
+  return joined(first, [holding("clear", first.script), ...(second ? [holding("wild", second.script)] : []), holding("art", art), `<script>(${start})(window, document);</script>`]);
 }

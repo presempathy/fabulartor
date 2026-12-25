@@ -90,7 +90,7 @@ test.skipIf(!canBuild)(
     const held = (id: string) => JSON.parse(new RegExp(`<script id="${id}" type="application/json">(.*)</script>`).exec(page)![1]);
     for (const [mode, link] of [["clear", "?wild"], ["wild", "?"]]) {
       expect(held(mode)).toMatch(new RegExp(`VITE_SITE_MODE:.${mode}\\W`));
-      expect(held(mode)).toContain(`VITE_SITE_OTHER:\`${link}\``);
+      expect(/VITE_SITE_OTHER:(["'`])(.*?)\1/.exec(held(mode))?.[2]).toBe(link);
       expect(held(mode)).not.toContain(scratch);
     }
     const files = (readdirSync(join(site, "art"), { recursive: true }) as string[]).filter((file) => /\.\w+$/.test(file));
@@ -128,6 +128,24 @@ test.skipIf(!canBuild)(
     expect(readdirSync(join(out, "someone"))).toEqual(["kept.txt"]);
   },
   300_000,
+);
+
+test.skipIf(!canBuild)(
+  "an artist may be called what the build calls a folder of its own",
+  () => {
+    const pictures = join(scratch, "one");
+    mkdirSync(pictures);
+    spawnSync("magick", ["-seed", "9", "-size", "64x48", "plasma:fractal", join(pictures, "a.png")]);
+    const out = join(scratch, "namesakes");
+    for (const name of ["Wild", "Engine"]) {
+      const made = run([pictures, "--name", name, "--out", out]);
+      if (made.status !== 0) console.error(made.stderr);
+      const key = name.toLowerCase();
+      expect([name, made.status, existsSync(join(out, key, "site", "index.html"))]).toEqual([name, 0, true]);
+      expect(readdirSync(join(out, key)).sort()).toEqual(["READ ME.txt", "engine-license.txt", "site", `${key}.html`].sort());
+    }
+  },
+  60_000,
 );
 
 test.skipIf(!canBuild)(

@@ -13,11 +13,11 @@ const scratch = mkdtempSync(join(tmpdir(), "fabulartor-one-file-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** A folder such as `vite build` writes, holding `script`. */
-function built(name: string, script: string, more = ""): string {
+function built(name: string, script: string, more = "", style = "p { color: red }"): string {
   const dir = join(scratch, name);
   mkdirSync(join(dir, "assets"), { recursive: true });
   writeFileSync(join(dir, "assets", "index-a.js"), script);
-  writeFileSync(join(dir, "assets", "index-b.css"), "p { color: red }");
+  writeFileSync(join(dir, "assets", "index-b.css"), style);
   writeFileSync(
     join(dir, "index.html"),
     `<!doctype html><html><head><title>Zoë</title>
@@ -81,6 +81,8 @@ test("the page needs no other file, and keeps the head of the site's own", async
 
 test("it opens in clear mode, and in wild mode at ?wild, running each script as it was built", async () => {
   expect((await opened("")).added).toEqual([{ type: "module", textContent: clear }]);
+  // Where wild mode's link back goes.
+  expect((await opened("?")).added).toEqual([{ type: "module", textContent: clear }]);
   expect((await opened("?wild")).added).toEqual([{ type: "module", textContent: "wild()" }]);
 });
 
@@ -106,6 +108,8 @@ test("a build it cannot put whole into one page is refused, not half packed", ()
   const parts = built("parts", clear);
   writeFileSync(join(parts, "assets", "world-c.js"), "");
   expect(() => oneFile({ clear: built("whole", clear), wild: parts })).toThrow("world-c.js");
+  // One page has one style, so two that differ would leave wild mode wearing clear's.
+  expect(() => oneFile({ clear: built("plain", clear), wild: built("dressed", "wild()", "", "p { color: blue }") })).toThrow("stylesheets differ");
   writeFileSync(join(art, "notes.txt"), "");
   expect(() => artIn(art)).toThrow("notes.txt");
   rmSync(join(art, "notes.txt"));
