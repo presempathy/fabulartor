@@ -24,7 +24,7 @@ typecheck: install
 
 # The frame-rate watch, the shift limit, the site's settings and their uses, the art build and this tree's
 # licence-kit scripts. The whole-build test needs ImageMagick 7 and the whole-audit tests need
-# Trivy; each says when it is skipped.
+# Trivy; each says when it is skipped, as do those that need zip or unzip.
 test: install
 	@mise exec -- bun test
 
@@ -42,7 +42,9 @@ art *args: install
 	@mise exec -- bun scripts/art.mjs "$@"
 
 # One artist's finished site from a folder of their pictures, as a folder and a .zip to send them
-# (needs ImageMagick 7 and zip):
+# (needs ImageMagick 7 and zip). PACKET is such a folder with the artist's answers in an artist.json,
+# or a .zip of one (needs unzip):
+#   just site PACKET
 #   just site DIR --name "Artist" [--link URL] [--tagline TEXT] [--description TEXT] [--word WORD] [--key KEY] [--out DIR]
 [positional-arguments]
 site *args: install

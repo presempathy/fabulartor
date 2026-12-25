@@ -8,7 +8,8 @@ import { spawnSync } from "node:child_process";
 import { closeSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX, id, pictures, plan } from "../scripts/art-plan.mjs";
+import { id, pictures, plan } from "../scripts/art-plan.mjs";
+import { MAX } from "../src/packet.ts";
 
 const scripts = join(import.meta.dir, "..", "scripts");
 
@@ -58,6 +59,8 @@ function site(): string {
   const root = mkdtempSync(join(tmpdir(), "fabulartor-root-"));
   mkdirSync(join(root, "scripts"));
   for (const file of ["art.mjs", "art-plan.mjs"]) copyFileSync(join(scripts, file), join(root, "scripts", file));
+  mkdirSync(join(root, "src"));
+  copyFileSync(join(scripts, "..", "src", "packet.ts"), join(root, "src", "packet.ts"));
   return root;
 }
 

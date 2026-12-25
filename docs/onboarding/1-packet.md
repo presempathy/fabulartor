@@ -5,6 +5,20 @@ outside). Needs nothing else. [The overview](README.md) has the order and the sh
 
 **When it is done:** `just site some-artist.zip` makes the site, with nothing else typed.
 
+**Built 2026-12-24.** The README's "An artist's packet" says what it does now. What came out
+differently from the plan below, which is left as it was written:
+
+- **The size is measured, not read from the zip's list.** A list can say anything: one that said ten
+  bytes unpacked to 20 MB, and `unzip` called that a success. So the contents are read through once
+  and counted before any are unpacked.
+- **Links and passwords are refused from the list, before unpacking.** What `unzip` does with a link
+  is not the same on a Mac and on Linux.
+- **Two files of the same name are refused.** `unzip` keeps the last and says nothing, and a Mac
+  takes `A.jpg` and `a.jpg` for the same name, so a picture would have been lost.
+- **A Mac's `unzip` cannot write an accented name zipped on Windows or by a browser.** The message
+  says to unpack it another way and give the folder. The form has to keep to names like `001.heic`.
+- **An interrupted run now clears its scratch folder,** which it did not before.
+
 ## What a packet is
 
 The folder `just site` takes today, with one more file in it. Or a zip of that folder.

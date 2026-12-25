@@ -4,10 +4,12 @@
 
 // One artist's finished site from a folder of their pictures: clear mode at the root, wild mode
 // in wild/, each linking to the other, showing their art and no other. Needs ImageMagick 7
-// (`magick`) and `zip`.
+// (`magick`) and `zip`, and `unzip` for a packet in a .zip.
 //
 //   bun scripts/site.mjs DIR --name "Artist" [--link URL] [--tagline TEXT] [--description TEXT]
 //                            [--word WORD] [--key KEY] [--out DIR]
+//   bun scripts/site.mjs PACKET              a folder with the artist's answers in it, in an
+//                                            artist.json, or a .zip of one; an option beats an answer
 //
 // Writes OUT/KEY/ (site/, the folder to put online, and a note for the artist) and the same as
 // OUT/KEY.zip; OUT is sites/ here unless --out says. A second run for the same key replaces both.
@@ -25,36 +27,28 @@ const NOTE = "READ ME.txt";
 // Settings of another site, in the environment or a .env file Bun read, are not this one's.
 for (const name of Object.keys(process.env)) if (name.startsWith("VITE_SITE_")) delete process.env[name];
 const { settings } = await import("./site-plan.mjs");
+const { packet } = await import("./packet.mjs");
+const { isLink } = await import("../src/packet.ts");
 
 function stop(why, code = 1) {
   console.error(why);
   process.exit(code);
 }
 
+const USAGE = `usage: just site DIR --name "Artist" [--link URL] [--tagline TEXT] [--description TEXT] [--word WORD] [--key KEY] [--out DIR]
+       just site PACKET        (a folder with an artist.json, or a .zip of one; the options above beat its answers)`;
 const text = { type: "string" };
 let given;
-let own;
 try {
   given = parseArgs({ allowPositionals: true, options: { name: text, link: text, tagline: text, description: text, word: text, key: text, out: text } });
-  if (given.positionals.length !== 1) throw new Error("give one folder of pictures");
-  own = settings(given.values);
-  // The page drops a credit link that is not a web address, so one is refused here, where it is seen.
-  if (given.values.link && !/^https?:\/\/[^\s/]/i.test(given.values.link)) throw new Error(`--link: ${JSON.stringify(given.values.link)} is not an http(s) address`);
+  if (given.positionals.length !== 1) throw new Error("give one folder of pictures, or one packet");
 } catch (error) {
-  stop(`${error.message}\nusage: just site DIR --name "Artist" [--link URL] [--tagline TEXT] [--description TEXT] [--word WORD] [--key KEY] [--out DIR]`, 2);
+  stop(`${error.message}\n${USAGE}`, 2);
 }
-const pictures = resolve(given.positionals[0]);
-if (!existsSync(pictures) || !statSync(pictures).isDirectory()) stop(`not a folder: ${pictures}`, 2);
-for (const tool of ["magick", "zip"]) if (!Bun.which(tool)) stop(`${tool} is not installed, and this needs it`);
+const from = resolve(given.positionals[0]);
+if (!existsSync(from) || !(statSync(from).isDirectory() || /\.zip$/i.test(from))) stop(`not a folder or a .zip: ${from}`, 2);
 
-const name = own.VITE_SITE_NAME;
-const key = own.VITE_SITE_KEY;
 const out = resolve(given.values.out ?? join(root, "sites"));
-const folder = join(out, key);
-const zip = join(out, `${key}.zip`);
-// Only what an earlier run made is ever replaced.
-if ((existsSync(folder) || existsSync(zip)) && !existsSync(join(folder, NOTE))) stop(`${folder} or its .zip is there and was not made by this: move it, or give another --key`);
-
 mkdirSync(out, { recursive: true });
 // Beside where the site goes, so it moves into place by a rename. Its real path, since Vite
 // mistakes a page reached through a linked folder for one outside the site.
@@ -62,6 +56,31 @@ const work = realpathSync(mkdtempSync(join(out, ".building-")));
 process.on("exit", () => rmSync(work, { recursive: true, force: true }));
 // Unheard, these end the run without its "exit", and leave the artist's pictures there.
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(1));
+
+let packed;
+try {
+  packed = packet(from, work);
+} catch (error) {
+  stop(`${from}: ${error.message}`);
+}
+const { pictures } = packed;
+const of = { ...packed.answers, ...given.values };
+let own;
+try {
+  own = settings(of);
+  // The page drops a credit link that is not a web address, so one is refused here, where it is seen.
+  if (of.link && !isLink(of.link)) throw new Error(`--link: ${JSON.stringify(of.link)} is not an http(s) address`);
+} catch (error) {
+  stop(`${error.message}\n${USAGE}`, 2);
+}
+for (const tool of ["magick", "zip"]) if (!Bun.which(tool)) stop(`${tool} is not installed, and this needs it`);
+
+const name = own.VITE_SITE_NAME;
+const key = own.VITE_SITE_KEY;
+const folder = join(out, key);
+const zip = join(out, `${key}.zip`);
+// Only what an earlier run made is ever replaced.
+if ((existsSync(folder) || existsSync(zip)) && !existsSync(join(folder, NOTE))) stop(`${folder} or its .zip is there and was not made by this: move it, or give another --key`);
 
 const engine = join(work, "engine");
 mkdirSync(engine);
@@ -73,7 +92,7 @@ const site = join(made, "site");
 mkdirSync(made);
 const bun = (args, env = {}) => execFileSync(process.execPath, args, { cwd: engine, stdio: "inherit", env: { ...process.env, ...env } });
 try {
-  bun(["scripts/art.mjs", pictures, "--credit", name, ...(given.values.link ? ["--credit-url", given.values.link] : [])]);
+  bun(["scripts/art.mjs", pictures, "--credit", name, ...(of.link ? ["--credit-url", of.link] : [])]);
   for (const [mode, other, to] of [["clear", "wild/", site], ["wild", "../", join(site, "wild")]]) {
     // Under any other NODE_ENV the page is a slower one, with this computer's folders named in it.
     bun(["--bun", "vite", "build", "--logLevel", "warn", "--emptyOutDir", "--outDir", to], { ...own, NODE_ENV: "production", VITE_SITE_MODE: mode, VITE_SITE_OTHER: other });

@@ -216,6 +216,10 @@ are not yet confirmed:
 a form that makes one in the browser, cropping in the form, and upload by signed-in artists.
 Andrew asked for the plans, not yet for the building.
 
+3. "merge #16" (2026-12-24, quoted as typed), answering the agent's question whether to merge the
+   plans and start building the packet. So the first step is built, and the later ones are not
+   asked for yet.
+
 Readings by the agent that wrote them, none confirmed yet. What Andrew has to decide is listed in
 `docs/onboarding/README.md`:
 
