@@ -3,7 +3,8 @@
 
 // The artist's form, in the parts that decide something: what it says is wrong and where, the
 // packet it saves, the draft it keeps, and what its preview shows. There is no browser here.
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
+import { resolveObjectURL } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,8 +13,9 @@ import { packet } from "../scripts/packet.mjs";
 import { settings } from "../scripts/site-plan.mjs";
 import { draftOf, noteOf, together } from "../src/form/keep";
 import { asLink, BLANK, type Draft, faults, fromName, needsKey, packetOf, PERMISSION, sample, unseen } from "../src/form/plan";
-import { withArt } from "../src/form/preview";
+import { pageWith, withArt } from "../src/form/preview";
 import { zipOf } from "../src/form/zip";
+import type { Made } from "../src/ingest";
 import { pictureKind } from "../src/packet";
 
 const scratch = mkdtempSync(join(tmpdir(), "fabulartor-form-"));
@@ -120,6 +122,13 @@ test("a picture whose reading fails part way stops the packet, rather than going
   await expect(zipOf([{ path: "001.png", body: new Blob([png]) }, { path: "002.png", body: torn }])).rejects.toThrow("the card was taken out");
 });
 
+test("a picture that stops being read part way is given up on, so that saving can be tried again", async () => {
+  const stuck = { stream: () => new ReadableStream({ start: (to) => to.enqueue(png) }) } as unknown as Blob;
+  const ended = zipOf([{ path: "001.png", body: stuck }], () => {}, 20).then(() => "saved", (error: Error) => error.message);
+  // Against the clock: one that waits for ever has to fail here, not hold up every test after it.
+  expect(await Promise.race([ended, Bun.sleep(1000).then(() => "still waiting")])).toBe("a picture stopped being read");
+});
+
 test("a draft written down and read back is the same, but for a picture that has gone", () => {
   const before = draft({ name: "Zoë", tagline: " as typed " }, [...some(2), ...some(1, { ink: true, out: true }, 2)]);
   // As a browser's store gives it back: a copy, with the pictures kept beside it.
@@ -145,8 +154,8 @@ test("a picture with no small copy is said to need another browser only when it 
   // The kinds as they are found in a file's first bytes, which is where the form has them from.
   const kinds = (heads: string[]) => heads.map((head) => String(pictureKind(Buffer.from(head, "latin1"))));
   const says = (kind: string) => unseen({ ...some(1)[0], name: "IMG_1", kind });
-  const [few, most] = [kinds(["....ftypheic", "....ftypmif1", "....ftypmsf1", "....ftypavif", "II*\0", "MM\0*"]), kinds(["\xff\xd8\xff", "\x89PNG\r\n\x1a\n", "GIF89a", "RIFF....WEBP"])];
-  expect([...few, ...most]).toEqual(["heic", "heif", "heif", "avif", "tif", "tif", "jpg", "png", "gif", "webp"]);
+  const [few, most] = [kinds(["....ftypheic", "....ftypmif1", "....ftypmsf1", "II*\0", "MM\0*"]), kinds(["....ftypavif", "\xff\xd8\xff", "\x89PNG\r\n\x1a\n", "GIF89a", "RIFF....WEBP"])];
+  expect([...few, ...most]).toEqual(["heic", "heif", "heif", "tif", "tif", "avif", "jpg", "png", "gif", "webp"]);
   for (const kind of few) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this browser cannot show this one. It will still be used. To see it here, open this page in Safari."]);
   for (const kind of most) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this one could not be shown here. It may be damaged, or very large. Look at it before you send it, or leave it out."]);
 });
@@ -161,6 +170,26 @@ test("the preview shows the first pictures this browser can, with room for drawi
   expect(sample(draft({}, some(30)), () => true).color).toHaveLength(24);
 });
 
+test("the preview's page finds each file of the art where it asks for it, with the credit, until they are let go", async () => {
+  const index = { full: "full" } as unknown as Made["index"];
+  const set = { index, files: new Map([["index.json", new Blob(["{}"])], ["full/c1.webp", new Blob(["a picture"])]]) };
+  const credit = { text: "Zoë", url: "https://example.org/" };
+  const { page, release } = pageWith('<script id="art" type="application/json">{}</script>', set, credit);
+  const art: Record<string, string> = JSON.parse(/json">(.*)<\/script>/.exec(page)![1]);
+  expect(Object.keys(art).sort()).toEqual(["./art/full/c1.webp", "./art/index.json"]);
+  expect(await (await fetch(art["./art/index.json"])).json()).toEqual({ full: "full", credit });
+  expect(await (await fetch(art["./art/full/c1.webp"])).text()).toBe("a picture");
+  release();
+  expect(Object.values(art).map((url) => resolveObjectURL(url))).toEqual([undefined, undefined]);
+
+  // A page with no place for them: what was made for it is let go too.
+  const making = spyOn(URL, "createObjectURL");
+  expect(() => pageWith("<p>", set, credit)).toThrow("no place for the art");
+  const left = making.mock.results.map(({ value }) => resolveObjectURL(value));
+  making.mockRestore();
+  expect(left).toEqual([undefined, undefined]);
+});
+
 test("just form writes one page that needs no other file, with the engine in it showing only what it is handed", () => {
   const out = join(scratch, "built");
   // Another site's settings in the environment must not reach this one.
@@ -170,6 +199,8 @@ test("just form writes one page that needs no other file, with the engine in it 
   expect([made.status, readdirSync(out)]).toEqual([0, ["index.html"]]);
   const page = readFileSync(join(out, "index.html"), "utf8");
   expect(page).toContain(PERMISSION);
+  // It goes out alone, so the engine's licence goes in it.
+  expect(page).toContain(readFileSync(join(import.meta.dir, "..", "LICENSE-MIT"), "utf8").trim());
   // Nor anything else that is set where it is built: this page is put online.
   expect(page).not.toMatch(/Somebody Else|odd-one|private-one/);
   expect(page).not.toMatch(/<(?:script|link|img)[^>]*\s(?:src|href)="(?!data:)/);

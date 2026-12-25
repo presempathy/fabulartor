@@ -41,6 +41,7 @@ export function parts(dir) {
 /** A build's `page` with its style in its head and `scripts` last, once what it says while it loads has been read. */
 export function joined({ page, style }, scripts) {
   if (/<\/style/i.test(style)) throw new Error("the stylesheet holds text that would end it early inside a page");
+  for (const end of ["</head>", "</body>"]) if (!page.includes(end)) throw new Error(`the page has no ${end}, where something is to go`);
   // Functions, since "$&" in a string would be taken for a pattern.
   return page.replace("</head>", () => `<style>${style}</style>\n</head>`).replace("</body>", () => `${scripts.join("\n")}\n</body>`);
 }

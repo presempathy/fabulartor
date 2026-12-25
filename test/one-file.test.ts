@@ -4,7 +4,7 @@
 // A site as one page that opens by double-clicking (scripts/one-file.mjs), read as a browser
 // reads it: what its scripts hold, and what the one that runs then does.
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { artIn, oneFile, start } from "../scripts/one-file.mjs";
@@ -112,6 +112,9 @@ test("a build it cannot put whole into one page is refused, not half packed", ()
   expect(() => oneFile({ clear: built("plain", clear), wild: built("dressed", "wild()", "", "p { color: blue }") })).toThrow("stylesheets differ");
   // Put in as it is, so it must not hold its own end.
   expect(() => oneFile({ clear: built("ended", clear, "", "p::after { content: \"</style>\" }") })).toThrow("the stylesheet holds text that would end it early");
+  const headless = built("headless", clear);
+  writeFileSync(join(headless, "index.html"), readFileSync(join(headless, "index.html"), "utf8").replace("</head>", ""));
+  expect(() => oneFile({ clear: headless })).toThrow("no </head>");
   writeFileSync(join(art, "notes.txt"), "");
   expect(() => artIn(art)).toThrow("notes.txt");
   rmSync(join(art, "notes.txt"));

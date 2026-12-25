@@ -66,13 +66,15 @@ function Tile({ picture, number, thumb, onMark }: { picture: Picture; number: nu
 }
 
 /** The engine, showing the first of their pictures, made again once they have been still for a moment. `onFrame` is given the window it runs in. */
-function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<string, string>; onFrame: (frame: Window) => void }) {
+function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<string, string>; onFrame: (frame: Window) => () => void }) {
   const [able] = useState(canMove);
   const [asked, setAsked] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [page, setPage] = useState("");
   const [says, setSays] = useState("");
   const before = useRef<Promise<unknown>>(Promise.resolve());
   const release = useRef(() => {});
+  /** Stops listening to the frame as it was last loaded. */
+  const unlisten = useRef(() => {});
   const now = useRef(draft);
   now.current = draft;
 
@@ -91,7 +93,12 @@ function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<strin
         if (gone) return;
         const { name, link } = now.current.said;
         try {
-          const made = await moving(sample(now.current, (id) => !!thumbs[id]), name.trim() ? { text: name.trim(), url: asLink(link) } : undefined, (done, total) => !gone && setSays(`Mixing paint: ${Math.round((100 * done) / total)}%`));
+          const making = moving(sample(now.current, (id) => !!thumbs[id]), name.trim() ? { text: name.trim(), url: asLink(link) } : undefined, (done, total) => !gone && setSays(`Mixing paint: ${Math.round((100 * done) / total)}%`));
+          // Long enough for a slow phone. One that is done after that is let go, not shown.
+          const made = await deadline(making, 300_000, "it took too long").done.catch((error: Error) => {
+            making.then((late) => late.release(), () => {});
+            throw error;
+          });
           if (gone) return made.release();
           release.current();
           release.current = made.release;
@@ -124,7 +131,7 @@ function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<strin
     <section aria-labelledby="moving">
       <h2 id="moving">See it move</h2>
       {!able && <p>This browser cannot show your pictures moving. Everything else here works, and your site will move.</p>}
-      {able && !all && <p>Your pictures move here once you have added some.</p>}
+      {able && !all && <p>{draft.pictures.length ? "Every picture is left out, so there is none to show moving." : "Your pictures move here once you have added some."}</p>}
       {able && !!all && settled && none && (
         <p>{shown.ink.length ? "Your pictures move here once there is one this browser can show that is not a line drawing." : "This browser cannot show any of these pictures, so they cannot move here. They will on your site."}</p>
       )}
@@ -133,7 +140,10 @@ function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<strin
           Start it moving
         </button>
       )}
-      {page && !none && <iframe title="Your pictures, moving" srcDoc={page} onLoad={(event) => onFrame(event.currentTarget.contentWindow!)} />}
+      {page && !none && <iframe title="Your pictures, moving" srcDoc={page} onLoad={(event) => {
+        unlisten.current();
+        unlisten.current = onFrame(event.currentTarget.contentWindow!);
+      }} />}
       {ready && !page && !says && <p>Waiting until you have finished adding.</p>}
       <p role="status">{says || (page && count > 0 && `${count < all ? `This shows ${count} of your ${all} pictures; your site has them all. ` : ""}Your site says your name where this says fabulartor.`)}</p>
     </section>
@@ -147,7 +157,7 @@ const packing = (says: string) => says.startsWith("Packing");
 
 export function Form() {
   const [draft, setDraft] = useState<Draft>(BLANK);
-  /** By picture: an address for its small copy, or "" when this browser cannot show it. Not there until it has been tried. */
+  /** By picture: an address for its small copy, or "" when none could be made here. Not there until it has been tried. */
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [turned, setTurned] = useState("");
   const [tried, setTried] = useState(false);
@@ -159,8 +169,8 @@ export function Form() {
   const [saved, setSaved] = useState<Saved | null>(null);
   /** Whether this browser is keeping the draft: not asked yet, yes, no, or no because a later version's is there. */
   const [keeping, setKeeping] = useState<"asking" | "yes" | "no" | "later">("asking");
-  /** How many pictures were in the draft last kept; -1 before any was. */
-  const [written, setWritten] = useState(-1);
+  /** The draft last kept. */
+  const [written, setWritten] = useState<Draft | null>(null);
   /** Whether the page was cleared before the kept draft had been read, which is then not to come back. */
   const cleared = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -188,6 +198,8 @@ export function Form() {
     console.warn(`the draft is not kept: ${error.message}`);
     setKeeping("no");
   };
+  /** Long, for a phone with many photos to write. */
+  const write = (now: Draft) => void deadline(keep(now), 60_000, "the browser's store did not finish").done.then(() => setWritten(now), notKept);
   useEffect(() => {
     // A browser's store can fail to answer at all, and then nobody would be told.
     const reading = deadline(readDraft(), 5000, "the browser's store did not answer");
@@ -203,10 +215,7 @@ export function Form() {
 
   useEffect(() => {
     if (keeping !== "yes") return;
-    const timer = window.setTimeout(() => {
-      // Long, for a phone with many photos to write.
-      deadline(keep(draft), 60_000, "the browser's store did not finish").done.then(() => setWritten(draft.pictures.length), notKept);
-    }, 400);
+    const timer = window.setTimeout(() => write(draft), 400);
     return () => window.clearTimeout(timer);
   }, [draft, keeping]);
 
@@ -319,7 +328,7 @@ export function Form() {
     setSaving("");
     if (keeping === "asking") cleared.current = true;
     // At once, not after a pause: they may close the page straight after clearing it.
-    if (keeping === "yes") void keep(BLANK).catch(notKept);
+    if (keeping === "yes") write(BLANK);
     window.scrollTo(0, 0);
   }
 
@@ -421,8 +430,9 @@ export function Form() {
       </section>
 
       <footer>
+        {/* Not said aloud, since it changes at every pause in typing. */}
+        <p>{keeping === "yes" && (written === draft ? "Kept on this device for now, so you can close this page and come back to it." : "Keeping your work on this device…")}</p>
         <p role="status">
-          {keeping === "yes" && written >= 0 && (written === draft.pictures.length ? "Kept on this device for now, so you can close this page and come back to it." : "Keeping your pictures on this device…")}
           {keeping === "no" && "This browser is not keeping your work: finish before you close the page."}
           {keeping === "later" && "A newer version of this page left work on this device. It is still there, untouched, and what you do now is not kept."}
         </p>

@@ -16,11 +16,10 @@ left as it was written:
 - **The preview is handed the pictures, and keeps nothing.** The engine runs in a frame whose page the
   form writes, with the art as addresses in memory. It does not go through what a visitor's own
   pictures are kept in, so it works in a private window, and there is no page for a server to allow
-  in a frame, so what [putting it online](#putting-it-online) says of frames no longer holds. The
-  credit in it is the artist's name if they had typed one by the time the pictures were mixed, since
+  in a frame. The credit in it is the artist's name if they had typed one by the time the pictures were mixed, since
   typing one does not mix them again; the title still says fabulartor, and the page says so.
-- **A picture that cannot be shown is told apart by its kind.** Only HEIC, AVIF and TIFF are said to
-  need Safari. Any other may be damaged or very large, and the artist is told to look at it.
+- **A picture that cannot be shown is told apart by its kind.** Only HEIC and TIFF are said to need
+  Safari. Any other may be damaged or very large, and the artist is told to look at it.
 - **A picture's ending comes from what it holds,** not from what it was called, so one with no ending
   or the wrong one is taken and named rightly.
 - **The caps for the preview are guesses** until it is run on a real phone: 24 pictures, a third of
@@ -157,7 +156,8 @@ take. Lower the caps to what is found.
 
 ## Putting it online
 
-Step 2b, and a change in Telpher, not here. `dist-form/` is plain files with relative paths. It goes
+Step 2b, and a change in Telpher, not here. `dist-form/index.html` is one file that
+needs no other. It goes
 on Telpher's server the way `docs/brief.md` plans for the public site (Ask 2, step 3): a small file
 server on loopback, routed with Telpher's `just domain-add`. It takes no uploads and has nothing to
 sign in to. It asks nothing of the server about frames: the form writes the preview's page itself.

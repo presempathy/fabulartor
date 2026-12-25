@@ -52,12 +52,15 @@ function open(): Promise<IDBDatabase> {
 /** Runs `act` on both stores and settles when all it did is written, or none of it. */
 async function within<T>(mode: IDBTransactionMode, act: (note: IDBObjectStore, files: IDBObjectStore) => () => T): Promise<T> {
   const db = await open();
-  return new Promise<T>((done, fail) => {
+  let result: () => T;
+  return new Promise<void>((done, fail) => {
     const transaction = db.transaction([NOTE, FILES], mode);
-    const result = act(transaction.objectStore(NOTE), transaction.objectStore(FILES));
-    transaction.oncomplete = () => done(result());
+    result = act(transaction.objectStore(NOTE), transaction.objectStore(FILES));
+    transaction.oncomplete = () => done();
     transaction.onabort = () => fail(transaction.error ?? new Error("the draft could not be kept or read"));
-  }).finally(() => db.close());
+  })
+    .then(() => result())
+    .finally(() => db.close());
 }
 
 /** The draft this browser kept, as `draftOf` gives it. */

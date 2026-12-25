@@ -4,7 +4,7 @@
 // The engine showing the artist's own pictures, as a page to put in a frame. The engine comes
 // inside the form's own page (scripts/form.mjs), and the art is handed to it from here, so
 // nothing is asked of a server and nothing is kept.
-import { make } from "../ingest";
+import { type Made, make } from "../ingest";
 import type { Picture } from "./plan";
 
 /** The engine's page, when the form was built with one (`just form`). */
@@ -23,11 +23,24 @@ export function withArt(page: string, art: Record<string, string>): string {
   return page.replace(empty, () => empty.replace("{}", () => JSON.stringify(art).replaceAll("<", "\\u003c")));
 }
 
-/** A page of the engine with these pictures for its art, credited to `credit`, and the way to let them go. */
-export async function moving(pictures: { color: Picture[]; ink: Picture[] }, credit: { text: string; url?: string } | undefined, onStep: (done: number, total: number) => void): Promise<{ page: string; release: () => void }> {
+type Credit = { text: string; url?: string } | undefined;
+
+/** The engine's `page` with this set for its art, credited to `credit`, and the way to let the set go. */
+export function pageWith(page: string, { index, files }: Made, credit: Credit): { page: string; release: () => void } {
+  const art: Record<string, string> = {};
+  const release = () => Object.values(art).forEach((url) => URL.revokeObjectURL(url));
+  const credited = new Blob([JSON.stringify({ ...index, credit })], { type: "application/json" });
+  try {
+    for (const [name, file] of new Map([...files, ["index.json", credited]])) art[`./art/${name}`] = URL.createObjectURL(file);
+    return { page: withArt(page, art), release };
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+/** A page of the engine showing these pictures, as `pageWith` gives it. */
+export async function moving(pictures: { color: Picture[]; ink: Picture[] }, credit: Credit, onStep: (done: number, total: number) => void): Promise<{ page: string; release: () => void }> {
   const blobs = (list: Picture[]) => list.map((picture) => picture.file);
-  const { index, files } = await make(blobs(pictures.color), blobs(pictures.ink), onStep);
-  files.set("index.json", new Blob([JSON.stringify({ ...index, credit })], { type: "application/json" }));
-  const art = Object.fromEntries([...files].map(([name, file]) => [`./art/${name}`, URL.createObjectURL(file)]));
-  return { page: withArt(engine() ?? "", art), release: () => Object.values(art).forEach((url) => URL.revokeObjectURL(url)) };
+  return pageWith(engine() ?? "", await make(blobs(pictures.color), blobs(pictures.ink), onStep), credit);
 }

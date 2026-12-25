@@ -3,9 +3,10 @@
 
 // Files into one .zip, in the browser. Nothing is compressed: pictures hardly shrink.
 import { Zip, ZipPassThrough } from "fflate";
+import { deadline } from "../deadline";
 
-/** One .zip of `files`. `onStep(done)` says how many are in it so far. */
-export async function zipOf(files: { path: string; body: Blob }[], onStep: (done: number) => void = () => {}): Promise<Blob> {
+/** One .zip of `files`. `onStep(done)` says how many are in it so far. A file that gives nothing for `patience` ms ends it. */
+export async function zipOf(files: { path: string; body: Blob }[], onStep: (done: number) => void = () => {}, patience = 60_000): Promise<Blob> {
   const whole: Blob[] = [];
   let parts: Uint8Array<ArrayBuffer>[] = [];
   let failed: Error | null = null;
@@ -24,7 +25,7 @@ export async function zipOf(files: { path: string; body: Blob }[], onStep: (done
     zip.add(entry);
     const reader = body.stream().getReader();
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await deadline(reader.read(), patience, "a picture stopped being read").done;
       if (done) break;
       entry.push(value);
     }

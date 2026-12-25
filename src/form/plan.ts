@@ -113,8 +113,8 @@ export function packetOf(draft: Draft, today: Date): { name: string; files: { pa
   };
 }
 
-/** The kinds (`pictureKind`) that only some browsers show. */
-const SOME = ["heic", "heif", "avif", "tif"];
+/** The kinds (`pictureKind`) that Safari shows and other browsers do not. */
+const SOME = ["heic", "heif", "tif"];
 
 /** What is said in place of a picture that has no small copy here. */
 export const unseen = ({ name, kind }: Picture): string =>
