@@ -123,6 +123,35 @@ engine, so it neither reads nor changes this checkout's `public/art/` or `.env` 
 it again for the same key makes the site anew and replaces the last one; a run that fails
 leaves that one as it was. It needs ImageMagick 7 and `zip`.
 
+### An artist's packet
+
+An artist can answer for themselves. A packet is the same folder with an `artist.json` in it, or a
+`.zip` of that folder (which needs `unzip`), and nothing else has to be typed:
+
+```bash
+just site ~/Downloads/some-artist.zip
+```
+
+```json
+{
+  "fabulartor": 1,
+  "name": "Some Artist",
+  "link": "https://example.com/",
+  "permission": { "words": "The work is mine and may be shown.", "date": "2026-12-23" }
+}
+```
+
+`fabulartor` (the packet's version), `name` and `permission` are needed; `link`, `tagline`,
+`description`, `word` and `key` may be there too, each standing for the option of that name. An
+option given on the command line beats the packet's answer.
+
+A packet comes from somebody else, so it is looked through before any of it is used. It is refused,
+naming the file, when it holds a link, a file with a picture's name that is no picture, two files
+of the same name, or a name that leads out of it; and refused when it needs a password or holds
+more than 600 files or more than 4 GiB. Each refusal says what to do.
+A folder with no `artist.json` is your own, and is used as it is. Keep the packet: it is the only
+record of the artist's permission.
+
 ## Making it a site of its own
 
 A site built from this engine says who it is when it is built. Each setting is a `VITE_SITE_*`
@@ -292,6 +321,7 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 | `local.ts` | What the machine building a site adds (`~/.config/fabulartor/KEY/config.toml`). |
 | `scripts/art.mjs` | The art build. |
 | `scripts/site.mjs`, `scripts/site-plan.mjs` | One artist's finished site, and what their name alone settles about it. |
+| `scripts/packet.mjs`, `src/packet.ts` | Reading an artist's packet, and the rules for what it may hold. |
 | `docs/brief.md` | What was asked for, and the decisions taken. |
 
 ## Not done

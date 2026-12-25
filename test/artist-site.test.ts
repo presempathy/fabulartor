@@ -2,9 +2,10 @@
 // Copyright 2026 Andrew Briscoe and the fabulartor contributors
 
 // One artist's finished site: what it says about itself from a name alone, and a whole run, which
-// needs ImageMagick 7 (`magick`) and `zip`, and is skipped, saying so, without them.
+// needs ImageMagick 7 (`magick`) and `zip` (and `unzip`, from a packet), and is skipped, saying
+// so, without them.
 import { afterAll, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,6 +77,7 @@ test.skipIf(!canBuild)(
       expect(script).toContain(`VITE_SITE_OTHER:\`${link}\``);
       expect(script).toMatch(/VITE_SITE_YOUR_ART:.off\W/);
       expect(script).not.toContain("somebody");
+      expect(script).not.toContain(scratch); // no folder of the computer it was made on
       const index = JSON.parse(readFileSync(join(page, "art", "index.json"), "utf8"));
       expect(index.credit).toEqual({ text: "Zoë O'Hara", url: "https://example.org/" });
       expect(index.color).toHaveLength(1);
@@ -107,6 +109,78 @@ test.skipIf(!canBuild)(
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain("was not made by this");
     expect(readdirSync(join(out, "someone"))).toEqual(["kept.txt"]);
+  },
+  300_000,
+);
+
+test.skipIf(!canBuild)(
+  "a run that is interrupted leaves nothing behind",
+  async () => {
+    const pictures = join(scratch, "slow");
+    mkdirSync(pictures);
+    for (const seed of ["5", "6", "7", "8"]) spawnSync("magick", ["-seed", seed, "-size", "1600x1200", "plasma:fractal", join(pictures, `${seed}.png`)]);
+    const out = join(scratch, "interrupted");
+    // In a group of its own, so the signal reaches what it started as well, as Ctrl-C does.
+    const child = spawn(process.execPath, [join(root, "scripts", "site.mjs"), pictures, "--name", "Zoë", "--out", out], { detached: true, stdio: "ignore" });
+    const ended = new Promise((done) => child.on("exit", done));
+    try {
+      const building = () => existsSync(out) && readdirSync(out).some((entry) => existsSync(join(out, entry, "engine", "public", "art")));
+      for (const until = Date.now() + 30_000; !building(); await Bun.sleep(20)) if (Date.now() > until) throw new Error("the build never started");
+      process.kill(-child.pid!, "SIGINT");
+      expect(await ended).toBe(1);
+      expect(readdirSync(out)).toEqual([]);
+    } finally {
+      // Whatever went wrong above, nothing it started runs on.
+      if (child.exitCode === null && child.signalCode === null) process.kill(-child.pid!, "SIGKILL");
+    }
+  },
+  60_000,
+);
+
+/** Every file under `dir` and what it holds, with the name the art build gives its set taken out. */
+function contents(dir: string): Record<string, string> {
+  const plain = (text: string) => text.replace(/set-[a-z0-9]+/g, "set");
+  return Object.fromEntries(
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort()
+      .map((file) => [plain(file.slice(dir.length)), Bun.hash(plain(readFileSync(file, "latin1"))).toString(36)]),
+  );
+}
+
+const canUnpack = canBuild && !!Bun.which("unzip");
+if (!canUnpack) console.warn("no magick, no zip or no unzip: a site from an artist's packet is not tested");
+
+test.skipIf(!canUnpack)(
+  "an artist's packet, zipped, makes the site its folder and the same options make",
+  () => {
+    const given = join(scratch, "given");
+    mkdirSync(join(given, "ink"), { recursive: true });
+    for (const [seed, to] of [["3", "001.png"], ["4", "ink/002.png"]]) spawnSync("magick", ["-seed", seed, "-size", "320x240", "plasma:fractal", join(given, to)]);
+    const byHand = join(scratch, "by-hand");
+    expect(run([given, "--name", "Zoë O'Hara", "--link", "https://example.org/", "--tagline", "paper, alive", "--out", byHand]).status).toBe(0);
+
+    const answers = { fabulartor: 1, name: "Zoë O'Hara", link: "https://example.org/", tagline: "not this one", permission: { words: "It is mine and may be shown.", date: "2026-12-23" } };
+    writeFileSync(join(given, "artist.json"), JSON.stringify(answers));
+    const zip = join(scratch, "zoe.zip");
+    expect(spawnSync("zip", ["-qr", zip, "."], { cwd: given }).status).toBe(0);
+    const fromPacket = join(scratch, "from-packet");
+    const made = run([zip, "--tagline", "paper, alive", "--out", fromPacket]);
+    if (made.status !== 0) console.error(made.stderr);
+    expect(made.status).toBe(0);
+    expect(readdirSync(fromPacket).sort()).toEqual(["zoe-o-hara", "zoe-o-hara.zip"]);
+    const site = contents(join(fromPacket, "zoe-o-hara"));
+    expect(Object.keys(site).length).toBeGreaterThan(10);
+    expect(site).toEqual(contents(join(byHand, "zoe-o-hara")));
+
+    // One that is refused leaves the last site as it was, and nothing of its own.
+    writeFileSync(join(given, "001.png"), "a letter");
+    const refused = run([given, "--out", fromPacket]);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('"001.png"');
+    expect(readdirSync(fromPacket).sort()).toEqual(["zoe-o-hara", "zoe-o-hara.zip"]);
+    expect(contents(join(fromPacket, "zoe-o-hara"))).toEqual(site);
   },
   300_000,
 );

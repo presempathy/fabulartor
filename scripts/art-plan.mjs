@@ -6,10 +6,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
-
-// WebGL 2 promises at least 256 layers in an array texture, so a set holds no more than that.
-export const MAX = 256;
-export const PICTURES = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".tif", ".tiff", ".gif", ".avif", ".bmp"]);
+import { MAX, PICTURES } from "../src/packet.ts";
 
 /** Every picture under `src`, sorted, as paths relative to it. Hidden files and folders are skipped. */
 export function pictures(src, dir = src) {
