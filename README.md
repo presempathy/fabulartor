@@ -153,6 +153,25 @@ more than 600 files or more than 4 GiB. Each refusal says what to do.
 A folder with no `artist.json` is your own, and is used as it is. Keep the packet: it is the only
 record of the artist's permission.
 
+### The form an artist fills in
+
+```bash
+just form
+```
+
+This writes `dist-form/index.html`: one page, which opens by double-clicking and is the one file to
+put online. The artist adds pictures, marks the line drawings, leaves out what they like, sees them
+move, types a name and saves a packet, which `just site` takes with nothing else typed. The rules
+are the build's own (`src/packet.ts`, `scripts/site-plan.mjs`), so nothing the form accepts is
+refused later.
+
+Nothing leaves the browser until the artist sends the file. The draft is kept in that browser
+(IndexedDB), within what it allows: a private window keeps nothing, and Safari clears a site's
+storage after a week without a visit. The pictures go in as they are, numbered in the order shown,
+under no name of the artist's own; a photo keeps the place it was taken, if it holds one. The
+preview is the engine in clear mode, with at most 24 of the pictures. A picture the browser cannot
+show, such as a HEIC outside Safari, is still in the packet.
+
 ## Making it a site of its own
 
 A site built from this engine says who it is when it is built. Each setting is a `VITE_SITE_*`
@@ -324,6 +343,7 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 | `scripts/site.mjs`, `scripts/site-plan.mjs` | One artist's finished site, and what their name alone settles about it. |
 | `scripts/one-file.mjs` | That site as one page that opens by double-clicking. |
 | `scripts/packet.mjs`, `src/packet.ts` | Reading an artist's packet, and the rules for what it may hold. |
+| `scripts/form.mjs`, `src/form/` | The form an artist fills in, as one page: `plan.ts` decides what is wrong and what is in the packet, `zip.ts` writes it, `keep.ts` keeps the draft, `preview.ts` shows it moving. |
 | `docs/brief.md` | What was asked for, and the decisions taken. |
 
 ## Not done
@@ -331,8 +351,9 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 - The site's art in Telpher's lake (through hesellsheshells), uploads by signed-in people
   decided by pawthentik, and hosting on Telpher's server: planned in `docs/brief.md` (ask 2),
   not built.
-- A form an artist fills in to get a site of their own, with cropping and later upload: planned in
-  `docs/onboarding/`, not built.
+- The form an artist fills in is not online, and has been used in Chrome and Firefox on a Mac only:
+  not in Safari, on a phone, or with a screen reader. Cropping in it, and upload from it, are planned
+  in `docs/onboarding/`, not built.
 - A clear site finds a piece's striking spots in its tile, the middle of the piece cut square:
   the far ends of a wide or a tall piece are never gone into by the autopilot (the visitor's
   pointer reaches them).
@@ -346,7 +367,8 @@ shown, is kept in the browser's storage, and is never sent anywhere.
   may get with whiteouts and without, the machine's own file, and the folder build (which
   pictures become which pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
   for want of it), one artist's finished site (what a name gives, its one page as a browser reads it, and a
-  whole build, which needs `zip` too), and the mode: which worlds there are, how each mode carries itself, the
+  whole build, which needs `zip` too), the artist's form (what it says is wrong, the packet it saves read back, the draft, and
+  the built page, but nothing of how it looks or is worked), and the mode: which worlds there are, how each mode carries itself, the
   look's arithmetic, and the autopilot run against a made-up clock and a made-up glass, with
   where the glass reads a colour and which answers it keeps. The
   look's picture, the calmer glass over its piece and the melt between worlds have no automated

@@ -51,6 +51,10 @@ art *args: install
 site *args: install
 	@mise exec -- bun scripts/site.mjs "$@"
 
+# The form an artist fills in, as one page that opens by double-clicking: dist-form/index.html.
+form: install
+	@mise exec -- bun scripts/form.mjs
+
 gitleaks-check:
 	@mise exec -- gitleaks dir --config .gitleaks.toml --no-banner --no-color --redact --exit-code 1 .
 

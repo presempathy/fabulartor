@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
-import { answers, isPicture, PICTURES } from "../src/packet.ts";
+import { answers, pictureKind, PICTURES } from "../src/packet.ts";
 
 const ANSWERS = "artist.json";
 const FILES = 600; // a full set is 512 pictures
@@ -55,7 +55,7 @@ function look(dir, most) {
       if (++files > FILES) throw tooMany();
       bytes += statSync(file).size;
       if (bytes > most) throw tooBig();
-      if (PICTURES.has(extname(name).toLowerCase()) && !isPicture(head(file))) {
+      if (PICTURES.has(extname(name).toLowerCase()) && !pictureKind(head(file))) {
         throw new Error(`${JSON.stringify(name)} is not a picture, whatever it is called: take it out, or ask for it again`);
       }
     }

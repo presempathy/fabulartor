@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright 2026 Andrew Briscoe and the fabulartor contributors
+
+// The artist's form, in the parts that decide something: what it says is wrong and where, the
+// packet it saves, the draft it keeps, and what its preview shows. There is no browser here.
+import { afterAll, expect, spyOn, test } from "bun:test";
+import { resolveObjectURL } from "node:buffer";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { packet } from "../scripts/packet.mjs";
+import { settings } from "../scripts/site-plan.mjs";
+import { draftOf, noteOf, together } from "../src/form/keep";
+import { asLink, BLANK, type Draft, faults, fromName, needsKey, packetOf, PERMISSION, sample, unseen } from "../src/form/plan";
+import { pageWith, withArt } from "../src/form/preview";
+import { zipOf } from "../src/form/zip";
+import type { Made } from "../src/ingest";
+import { pictureKind } from "../src/packet";
+
+const scratch = mkdtempSync(join(tmpdir(), "fabulartor-form-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000080000000810020000001bfdf5", "hex");
+/** `n` pictures, each its own, marked as `mark` says. */
+const some = (n: number, mark: Partial<Draft["pictures"][number]> = {}, from = 0) =>
+  Array.from({ length: n }, (_, at) => ({ id: `p${from + at}`, file: new Blob([png, String(from + at)]), name: `IMG_${from + at}.PNG`, kind: "png", ink: false, out: false, ...mark }));
+const draft = (said: Partial<Draft["said"]> = {}, pictures = some(1), agreed = true): Draft => ({ pictures, said: { ...BLANK.said, ...said }, agreed });
+const wrong = (of: Draft) => faults(of).map(({ at, says }) => [at, says]);
+
+test("an empty form is missing its pictures, a name and the tick, in the order of the page", () => {
+  expect(faults(BLANK).map(({ at, missing }) => [at, missing])).toEqual([["pictures", true], ["name", true], ["permission", true]]);
+  expect(faults(draft({ name: "Some Artist" }))).toEqual([]);
+});
+
+test("what is wrong with the pictures is said beside them, and says what to do", () => {
+  const named = { name: "Some Artist" };
+  expect(wrong(draft(named, some(260)))).toEqual([["pictures", "260 pictures: a site holds 256. Leave out 4."]]);
+  // The cap is for each kind, and a picture left out is not counted.
+  expect(wrong(draft(named, [...some(256), ...some(256, { ink: true }), ...some(9, { out: true })]))).toEqual([]);
+  expect(wrong(draft(named, [...some(1), ...some(257, { ink: true })]))).toEqual([["pictures", "257 line drawings: a site holds 256. Leave out 1."]]);
+  expect(wrong(draft(named, some(3, { ink: true })))).toEqual([["pictures", "Add at least one picture that is not a line drawing."]]);
+  expect(wrong(draft(named, some(3, { out: true })))).toEqual([["pictures", "Add at least one picture."]]);
+  const large = { size: 1.2e9 } as Blob;
+  expect(wrong(draft(named, some(2, { file: large })))).toEqual([["pictures", "These come to 2.4 GB, and one file holds 2.1 GB. Leave some out."]]);
+});
+
+test("the form and the build agree on names, and only a name with no letter or digit needs a key", () => {
+  for (const name of ["Zoë O'Hara", "Ann Glover", "Harbour Street Printmakers", "7", "n".repeat(60)]) {
+    expect([name, wrong(draft({ name })), needsKey(name)]).toEqual([name, [], false]);
+    expect(() => settings({ name })).not.toThrow();
+  }
+  expect(wrong(draft({ name: "n".repeat(61) }))).toEqual([["name", "At most 60 characters."]]);
+  expect(needsKey("北斎")).toBe(true);
+  expect(faults(draft({ name: "北斎" }))).toEqual([{ at: "key", says: "Type a short name for the web, in the letters a to z.", missing: true }]);
+  expect(wrong(draft({ name: "北斎", key: "Hoku sai" }))).toEqual([["key", "Small letters a to z, digits, dots and dashes, at most 40, starting with a letter or a digit."]]);
+  expect(wrong(draft({ name: "北斎", key: "hoku.sai" }))).toEqual([]);
+  expect(wrong(draft({ name: "北斎", key: "hokusai" }))).toEqual([]);
+  // One typed for an earlier name is not what the next name is called.
+  expect(packetOf(draft({ name: "Zoë", key: "hokusai" }), new Date()).name).toBe("zoe.zip");
+});
+
+test("each answer the page cannot use is refused at its own field, all of them at once", () => {
+  const bad = draft({ name: "Zoë", link: "my page", tagline: "t".repeat(81), description: "d".repeat(301), word: "help" });
+  expect(wrong(bad).map(([at]) => at)).toEqual(["link", "tagline", "description", "word"]);
+  expect(wrong(draft({ name: "Zoë", tagline: "t".repeat(80), description: "d".repeat(300), word: "paper", link: " " }))).toEqual([]);
+});
+
+test("an address is made whole when it is one, and otherwise left to be put right", () => {
+  const typed = {
+    "example.com": "https://example.com",
+    " example.com/zoë?a=1#b ": "https://example.com/zoë?a=1#b",
+    "http://example.com/": "http://example.com/",
+    "HTTPS://example.com": "HTTPS://example.com",
+    "zoe@example.com": "zoe@example.com",
+    "mailto:zoe@example.com": "mailto:zoe@example.com",
+    "javascript:alert(1.5)": "javascript:alert(1.5)",
+    example: "example",
+    "": "",
+  };
+  for (const [text, link] of Object.entries(typed)) expect([text, asLink(text)]).toEqual([text, link]);
+  expect(wrong(draft({ name: "Zoë", link: "example.com" }))).toEqual([]);
+  for (const link of ["zoe@example.com", "mailto:zoe@example.com", "javascript:alert(1.5)", "example", "https://"]) {
+    expect([link, wrong(draft({ name: "Zoë", link }))]).toEqual([link, [["link", "A link starts with https://"]]]);
+  }
+});
+
+test("what the name alone gives is shown, whatever has been typed so far", () => {
+  expect(fromName("Zoë O'Hara")).toEqual({ tagline: "art, alive", description: "Zoë O'Hara: art, alive, with no goal at all.", word: "zoeohara" });
+  expect(fromName("Ann Glover").word).toBe("fabulous");
+  for (const name of ["", " ", "n".repeat(61)]) expect(fromName(name).description).toBe("Your name: art, alive, with no goal at all.");
+});
+
+const canUnzip = !!Bun.which("unzip");
+if (!canUnzip) console.warn("no unzip: the packet the form saves is not read back");
+
+test.skipIf(!canUnzip)("the packet it saves is one just site takes, with the same answers and the pictures as marked", async () => {
+  const pictures = [...some(1), ...some(1, { ink: true }, 1), ...some(1, { out: true }, 2), ...some(1, { kind: "heic" }, 3)];
+  // The day by the artist's own clock: tests run at UTC, where the two would be the same.
+  const today = { getFullYear: () => 2026, getMonth: () => 0, getDate: () => 5 } as Date;
+  const made = packetOf(draft({ name: " Zoë O'Hara ", link: "example.com/a", word: "paper", tagline: " " }, pictures), today);
+  expect(made.name).toBe("zoe-o-hara.zip");
+  const steps: number[] = [];
+  const zip = join(scratch, made.name);
+  writeFileSync(zip, Buffer.from(await (await zipOf(made.files, (done) => steps.push(done))).arrayBuffer()));
+  expect(steps).toEqual([1, 2, 3, 4]);
+
+  const into = join(scratch, "into");
+  mkdirSync(into);
+  const read = packet(zip, into);
+  const answers = { name: "Zoë O'Hara", link: "https://example.com/a", word: "paper" };
+  expect(read.answers).toEqual(answers);
+  // Numbered in the order shown; nothing the pictures were called is in it, nor one left out.
+  expect((readdirSync(read.pictures, { recursive: true }) as string[]).sort()).toEqual(["001.png", "003.heic", "artist.json", "ink", "ink/002.png"]);
+  expect(readFileSync(join(read.pictures, "ink/002.png"))).toEqual(Buffer.concat([png, Buffer.from("1")]));
+  // Only what they filled in is written down.
+  expect(JSON.parse(readFileSync(join(read.pictures, "artist.json"), "utf8"))).toEqual({ fabulartor: 1, ...answers, permission: { words: PERMISSION, date: "2026-01-05" } });
+});
+
+test("a picture whose reading fails part way stops the packet, rather than going in short", async () => {
+  const torn = { stream: () => new ReadableStream({ start: (to) => to.error(new Error("the card was taken out")) }) } as unknown as Blob;
+  await expect(zipOf([{ path: "001.png", body: new Blob([png]) }, { path: "002.png", body: torn }])).rejects.toThrow("the card was taken out");
+});
+
+test("a picture that stops being read part way is given up on, so that saving can be tried again", async () => {
+  const stuck = { stream: () => new ReadableStream({ start: (to) => to.enqueue(png) }) } as unknown as Blob;
+  const ended = zipOf([{ path: "001.png", body: stuck }], () => {}, 20).then(() => "saved", (error: Error) => error.message);
+  // Against the clock: one that waits for ever has to fail here, not hold up every test after it.
+  expect(await Promise.race([ended, Bun.sleep(1000).then(() => "still waiting")])).toBe("a picture stopped being read");
+});
+
+test("a draft written down and read back is the same, but for a picture that has gone", () => {
+  const before = draft({ name: "Zoë", tagline: " as typed " }, [...some(2), ...some(1, { ink: true, out: true }, 2)]);
+  // As a browser's store gives it back: a copy, with the pictures kept beside it.
+  const note = JSON.parse(JSON.stringify(noteOf(before)));
+  const file = (id: string) => before.pictures.find((picture) => picture.id === id)?.file;
+  expect(draftOf(note, file)).toEqual(before);
+  expect((draftOf(note, (id) => (id === "p1" ? undefined : file(id))) as Draft).pictures.map(({ id }) => id)).toEqual(["p0", "p2"]);
+  expect(draftOf(undefined, file)).toBe(null);
+});
+
+test("what was begun before the kept draft was read is added to it, and neither is lost", () => {
+  const found = draft({ name: "Zoë", tagline: "paper" }, some(2), true);
+  const now = draft({ name: "Zoë O'Hara", link: "example.com" }, some(1, {}, 2), false);
+  expect(together(found, now)).toEqual(draft({ name: "Zoë O'Hara", tagline: "paper", link: "example.com" }, some(3), true));
+  expect(together(found, BLANK)).toEqual(found);
+});
+
+test("a draft from a later version of the page is told apart, so it can be left alone", () => {
+  expect(draftOf({ ...noteOf(draft()), version: 2 }, () => undefined)).toBe("later");
+});
+
+test("a picture with no small copy is said to need another browser only when it is of a kind that may", () => {
+  // The kinds as they are found in a file's first bytes, which is where the form has them from.
+  const kinds = (heads: string[]) => heads.map((head) => String(pictureKind(Buffer.from(head, "latin1"))));
+  const says = (kind: string) => unseen({ ...some(1)[0], name: "IMG_1", kind });
+  const [few, most] = [kinds(["....ftypheic", "....ftypmif1", "....ftypmsf1", "II*\0", "MM\0*"]), kinds(["....ftypavif", "\xff\xd8\xff", "\x89PNG\r\n\x1a\n", "GIF89a", "RIFF....WEBP"])];
+  expect([...few, ...most]).toEqual(["heic", "heif", "heif", "tif", "tif", "avif", "jpg", "png", "gif", "webp"]);
+  for (const kind of few) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this browser cannot show this one. It will still be used. To see it here, open this page in Safari."]);
+  for (const kind of most) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this one could not be shown here. It may be damaged, or very large. Look at it before you send it, or leave it out."]);
+});
+
+test("the preview shows the first pictures this browser can, with room for drawings", () => {
+  const ids = (list: { id: string }[]) => list.map(({ id }) => id);
+  const many = draft({}, [...some(1, { out: true }), ...some(30, {}, 1), ...some(20, { ink: true }, 31)]);
+  const shown = sample(many, (id) => id !== "p2");
+  expect([shown.color.length, shown.ink.length]).toEqual([16, 8]);
+  expect(ids(shown.color).slice(0, 3)).toEqual(["p1", "p3", "p4"]);
+  expect(ids(shown.ink)[0]).toBe("p31");
+  expect(sample(draft({}, some(30)), () => true).color).toHaveLength(24);
+});
+
+test("the preview's page finds each file of the art where it asks for it, with the credit, until they are let go", async () => {
+  const index = { full: "full" } as unknown as Made["index"];
+  const set = { index, files: new Map([["index.json", new Blob(["{}"])], ["full/c1.webp", new Blob(["a picture"])]]) };
+  const credit = { text: "Zoë", url: "https://example.org/" };
+  const { page, release } = pageWith('<script id="art" type="application/json">{}</script>', set, credit);
+  const art: Record<string, string> = JSON.parse(/json">(.*)<\/script>/.exec(page)![1]);
+  expect(Object.keys(art).sort()).toEqual(["./art/full/c1.webp", "./art/index.json"]);
+  expect(await (await fetch(art["./art/index.json"])).json()).toEqual({ full: "full", credit });
+  expect(await (await fetch(art["./art/full/c1.webp"])).text()).toBe("a picture");
+  release();
+  expect(Object.values(art).map((url) => resolveObjectURL(url))).toEqual([undefined, undefined]);
+
+  // A page with no place for them: what was made for it is let go too.
+  const making = spyOn(URL, "createObjectURL");
+  expect(() => pageWith("<p>", set, credit)).toThrow("no place for the art");
+  const left = making.mock.results.map(({ value }) => resolveObjectURL(value));
+  making.mockRestore();
+  expect(left).toEqual([undefined, undefined]);
+});
+
+test("just form writes one page that needs no other file, with the engine in it showing only what it is handed", () => {
+  const out = join(scratch, "built");
+  // Another site's settings in the environment must not reach this one.
+  const env = { ...process.env, VITE_SITE_NAME: "Somebody Else", VITE_SITE_MODE: "wild", VITE_SITE_OTHER: "wild/", VITE_SITE_ODD: "odd-one", VITE_ELSEWHERE: "private-one" };
+  const made = spawnSync(process.execPath, [join(import.meta.dir, "..", "scripts", "form.mjs"), out], { encoding: "utf8", env, timeout: 60_000 });
+  if (made.status !== 0) console.error(made.stderr);
+  expect([made.status, readdirSync(out)]).toEqual([0, ["index.html"]]);
+  const page = readFileSync(join(out, "index.html"), "utf8");
+  expect(page).toContain(PERMISSION);
+  // It goes out alone, so the engine's licence goes in it.
+  expect(page).toContain(readFileSync(join(import.meta.dir, "..", "LICENSE-MIT"), "utf8").trim());
+  // Nor anything else that is set where it is built: this page is put online.
+  expect(page).not.toMatch(/Somebody Else|odd-one|private-one/);
+  expect(page).not.toMatch(/<(?:script|link|img)[^>]*\s(?:src|href)="(?!data:)/);
+
+  const engine: string = JSON.parse(/<script id="engine" type="application\/json">(.*)<\/script>/.exec(page)![1]);
+  for (const setting of ["MODE:.clear", "YOUR_ART:.off", "MADE_UP:.off", "KEY:.fabulartor-form"]) expect(engine).toMatch(new RegExp(`VITE_SITE_${setting}\\W`));
+  expect(engine).not.toMatch(/VITE_SITE_OTHER:.[^`"',]/);
+  const art = { "./art/index.json": "blob:</script>$&" };
+  const shown = withArt(engine, art);
+  expect(JSON.parse(/<script id="art" type="application\/json">(.*)<\/script>/.exec(shown)![1])).toEqual(art);
+  expect(shown).not.toContain("blob:</script>");
+  expect(() => withArt("<p>", art)).toThrow("no place for the art");
+}, 60_000);

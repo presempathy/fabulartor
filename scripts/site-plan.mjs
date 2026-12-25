@@ -22,6 +22,7 @@ function lettersOf(name) {
  * The VITE_SITE_* settings for `of.name`'s site, each of `of` standing in for the one the name
  * gives. Only the artist's own pictures ever show: no visitor's, and none made up. Throws, naming
  * the option, on one the page cannot use.
+ * @returns {Record<string, string>}
  */
 export function settings(of) {
   const name = of.name?.trim();

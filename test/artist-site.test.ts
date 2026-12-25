@@ -58,10 +58,18 @@ test.skipIf(!canBuild)(
   () => {
     const pictures = join(scratch, "pictures");
     mkdirSync(pictures);
-    spawnSync("magick", ["-seed", "1", "-size", "320x240", "plasma:fractal", join(pictures, "a.png")]);
+    // As a phone writes one: where it was taken is in the file, in the notes before the picture.
+    const photo = spawnSync("magick", ["-seed", "1", "-size", "320x240", "plasma:fractal", "jpg:-"]).stdout;
+    const where = "51.4779N 0.0015W";
+    const notes = Buffer.concat([Buffer.from("Exif\0\0II*\0\x08\0\0\0\x01\0\x0e\x01\x02\0\x11\0\0\0\x1a\0\0\0\0\0\0\0", "latin1"), Buffer.from(where + "\0")]);
+    const taken = Buffer.concat([photo.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, notes.length + 2]), notes, photo.subarray(2)]);
+    writeFileSync(join(pictures, "a.jpg"), taken);
+    mkdirSync(join(pictures, "ink"));
+    writeFileSync(join(pictures, "ink", "b.jpg"), taken);
+    expect(spawnSync("magick", [join(pictures, "a.jpg"), "-format", "%[EXIF:ImageDescription]", "info:"], { encoding: "utf8" }).stdout).toBe(where);
     const out = join(scratch, "out");
     // Another site's settings in the environment must not reach this one.
-    const other = { VITE_SITE_NAME: "Somebody Else", VITE_SITE_WORD: "somebody", VITE_SITE_KEY: "Not A Key" };
+    const other = { VITE_SITE_NAME: "Somebody Else", VITE_SITE_WORD: "somebody", VITE_SITE_KEY: "Not A Key", VITE_ELSEWHERE: "private-one" };
     const args = [pictures, "--name", "Zoë O'Hara", "--link", "https://example.org/", "--out", out];
     const first = run(args, other);
     if (first.status !== 0) console.error(first.stderr);
@@ -76,7 +84,8 @@ test.skipIf(!canBuild)(
       expect(script).toMatch(new RegExp(`VITE_SITE_MODE:.${mode}\\W`));
       expect(script).toContain(`VITE_SITE_OTHER:\`${link}\``);
       expect(script).toMatch(/VITE_SITE_YOUR_ART:.off\W/);
-      expect(script).not.toContain("somebody");
+      expect(script).not.toMatch(/somebody|private-one/);
+      expect(script).not.toContain("made from these pictures"); // nothing of the artist's form
       expect(script).not.toContain(scratch); // no folder of the computer it was made on
       const index = JSON.parse(readFileSync(join(page, "art", "index.json"), "utf8"));
       expect(index.credit).toEqual({ text: "Zoë O'Hara", url: "https://example.org/" });
@@ -89,10 +98,12 @@ test.skipIf(!canBuild)(
     const held = (id: string) => JSON.parse(new RegExp(`<script id="${id}" type="application/json">(.*)</script>`).exec(page)![1]);
     for (const [mode, link] of [["clear", "?wild"], ["wild", "?"]]) {
       expect(held(mode)).toMatch(new RegExp(`VITE_SITE_MODE:.${mode}\\W`));
-      expect(held(mode)).toContain(`VITE_SITE_OTHER:\`${link}\``);
+      expect(/VITE_SITE_OTHER:(["'`])(.*?)\1/.exec(held(mode))?.[2]).toBe(link);
       expect(held(mode)).not.toContain(scratch);
     }
     const files = (readdirSync(join(site, "art"), { recursive: true }) as string[]).filter((file) => /\.\w+$/.test(file));
+    // The form tells the artist that where a photo was taken is not in the site.
+    for (const file of files) expect([file, readFileSync(join(site, "art", file)).includes(where)]).toEqual([file, false]);
     expect(Object.keys(held("art")).sort()).toEqual(files.map((file) => `./art/${file}`).sort());
     // Where to look is a file that opens by itself, never an address on a port.
     expect(first.stdout).toContain(join(out, "zoe-o-hara", "zoe-o-hara.html"));
@@ -127,6 +138,24 @@ test.skipIf(!canBuild)(
     expect(readdirSync(join(out, "someone"))).toEqual(["kept.txt"]);
   },
   300_000,
+);
+
+test.skipIf(!canBuild)(
+  "an artist may be called what the build calls a folder of its own",
+  () => {
+    const pictures = join(scratch, "one");
+    mkdirSync(pictures);
+    spawnSync("magick", ["-seed", "9", "-size", "64x48", "plasma:fractal", join(pictures, "a.png")]);
+    const out = join(scratch, "namesakes");
+    for (const name of ["Wild", "Engine"]) {
+      const made = run([pictures, "--name", name, "--out", out]);
+      if (made.status !== 0) console.error(made.stderr);
+      const key = name.toLowerCase();
+      expect([name, made.status, existsSync(join(out, key, "site", "index.html"))]).toEqual([name, 0, true]);
+      expect(readdirSync(join(out, key)).sort()).toEqual(["READ ME.txt", "engine-license.txt", "site", `${key}.html`].sort());
+    }
+  },
+  60_000,
 );
 
 test.skipIf(!canBuild)(

@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { headerSize, make } from "../src/ingest";
+import { headerSize, make, small } from "../src/ingest";
 
 /** How many times a `sized` blob has been read from. */
 let reads = 0;
@@ -124,5 +124,28 @@ test.skipIf(!hasMagick)("the header gives the size ImageMagick wrote, for each k
     expect(await headerSize(new Blob(["not a picture"]))).toBeNull();
   } finally {
     rmSync(dir, { recursive: true });
+  }
+});
+
+test("a small copy is made at the size asked, and the decoded picture is let go however that ends", async () => {
+  let closed = 0;
+  let encoded: Blob | null = new Blob(["small"]);
+  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: () => {} }), toBlob: (done: (blob: Blob | null) => void) => done(encoded) };
+  Object.assign(globalThis, {
+    document: { createElement: () => canvas },
+    createImageBitmap: async (src: Blob) => {
+      if (src.size === 0) throw new Error("not a picture");
+      return { width: 1000, height: 500, close: () => void closed++ };
+    },
+  });
+  try {
+    expect(await small(new Blob(["a picture"]), 360)).toBe(encoded);
+    expect([canvas.width, canvas.height, closed]).toEqual([360, 180, 1]);
+    expect(await small(new Blob([]), 360)).toBe(null);
+    encoded = null;
+    await expect(small(new Blob(["a picture"]), 360)).rejects.toThrow("could not be encoded");
+    expect(closed).toBe(2);
+  } finally {
+    for (const name of ["document", "createImageBitmap"]) Reflect.deleteProperty(globalThis, name);
   }
 });

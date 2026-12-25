@@ -1,7 +1,7 @@
 # Plan: bringing an artist on
 
-Written 2026-12-23, before any of it was built. Step 1 was built on 2026-12-24; its plan says what
-came out differently. The design record is `docs/brief.md`, Ask 6.
+Written 2026-12-23, before any of it was built. Steps 1 and 2 were built on 2026-12-24; their plans
+say what came out differently. The design record is `docs/brief.md`, Ask 6.
 Line numbers are those of `main` at `9611bc95` (fabulartor #15, `feat/artist-site`, merged).
 
 Today `just site DIR --name "Artist"` makes an artist's finished site, but somebody with this
@@ -65,7 +65,8 @@ step begins. `just site` then makes their site from that packet with no option g
 
 ## For Andrew to decide
 
-Each has a recommendation, and none stops step 1.
+Each has a recommendation, and none stops step 1. Andrew decided the first two on 2026-12-24, both
+as recommended ("yes", quoted as typed): the words as drafted, and `fflate` as a dependency.
 
 | # | Question | Recommended | Needed by |
 |---|---|---|---|

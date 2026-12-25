@@ -2,8 +2,8 @@
 // Copyright 2026 Andrew Briscoe and the fabulartor contributors
 
 // A site as one page that opens by double-clicking. A browser lets a page opened from a file run
-// what is written in it and nothing beside it: no script of the usual kind, no fetch(). So both
-// modes and the art go into the page, and its requests for art are answered from there.
+// what is written in it, and neither run nor fetch a file beside it. So both modes and the art go
+// into the page, and its requests for art are sent to addresses that hold the art themselves.
 import { readdirSync, readFileSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 
@@ -22,10 +22,10 @@ export function start(window, document) {
 }
 
 /** A script the browser reads and does not run. No "<" is left in it to end it early. */
-const holding = (id, value) => `<script id="${id}" type="application/json">${JSON.stringify(value).replaceAll("<", "\\u003c")}</script>`;
+export const holding = (id, value) => `<script id="${id}" type="application/json">${JSON.stringify(value).replaceAll("<", "\\u003c")}</script>`;
 
 /** The page, script and stylesheet of a build. Throws unless it is made of one of each. */
-function parts(dir) {
+export function parts(dir) {
   const html = readFileSync(join(dir, "index.html"), "utf8");
   const asked = [];
   const page = html.replace(/<(?:script|link)\b[^>]*\s(?:src|href)="\.\/([^"]+)"[^>]*>(?:<\/script>)?\s*/g, (_, file) => {
@@ -38,21 +38,34 @@ function parts(dir) {
   return { page, script: readFileSync(join(dir, script), "utf8"), style: readFileSync(join(dir, style), "utf8") };
 }
 
-/**
- * One page holding the builds in the folders `clear` and `wild`, whose links to each other are
- * "?wild" and "?", and every file of the folder `art`.
- */
-export function oneFile(clear, wild, art) {
-  const { page, script, style } = parts(clear);
+/** A build's `page` with its style in its head and `scripts` last, once what it says while it loads has been read. */
+export function joined({ page, style }, scripts) {
+  if (/<\/style/i.test(style)) throw new Error("the stylesheet holds text that would end it early inside a page");
+  for (const end of ["</head>", "</body>"]) if (!page.includes(end)) throw new Error(`the page has no ${end}, where something is to go`);
+  // Functions, since "$&" in a string would be taken for a pattern.
+  return page.replace("</head>", () => `<style>${style}</style>\n</head>`).replace("</body>", () => `${scripts.join("\n")}\n</body>`);
+}
+
+/** Every file of the art in the folder `dir`, as the page asks for it and as an address that holds it. */
+export function artIn(dir) {
   const held = {};
-  for (const entry of readdirSync(art, { recursive: true, withFileTypes: true })) {
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const file = join(entry.parentPath, entry.name);
     const type = TYPES[extname(file)];
-    if (!type) throw new Error(`the art has a file this does not know how to put in one page: ${relative(art, file)}`);
-    held[`./art/${relative(art, file)}`] = `data:${type};base64,${readFileSync(file, "base64")}`;
+    if (!type) throw new Error(`the art has a file this does not know how to put in one page: ${relative(dir, file)}`);
+    held[`./art/${relative(dir, file)}`] = `data:${type};base64,${readFileSync(file, "base64")}`;
   }
-  const last = [holding("clear", script), holding("wild", parts(wild).script), holding("art", held), `<script>(${start})(window, document);</script>`].join("\n");
-  // Functions, since "$&" in a string would be taken for a pattern.
-  return page.replace("</head>", () => `<style>${style}</style>\n</head>`).replace("</body>", () => `${last}\n</body>`);
+  return held;
+}
+
+/**
+ * One page holding the build in the folder `clear`, the one in `wild` if there is one, whose links
+ * to each other are "?wild" and "?", and `art`, as `artIn` gives it.
+ */
+export function oneFile({ clear, wild }, art = {}) {
+  const first = parts(clear);
+  const second = wild && parts(wild);
+  if (second && second.style !== first.style) throw new Error("the two modes' stylesheets differ, and one page has one");
+  return joined(first, [holding("clear", first.script), ...(second ? [holding("wild", second.script)] : []), holding("art", art), `<script>(${start})(window, document);</script>`]);
 }

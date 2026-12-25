@@ -9,13 +9,27 @@
 export const MAX = 256;
 export const PICTURES: ReadonlySet<string> = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".tif", ".tiff", ".gif", ".avif", ".bmp"]);
 
-// In the order of PICTURES' kinds. A HEIC and an AVIF say which they are after "ftyp", where a film
-// says it is one; "BM" could begin a letter, so a BMP is known by its header's length as well.
-const HEADS =
-  /^(?:\xff\xd8\xff|\x89PNG\r\n\x1a\n|RIFF[^]{4}WEBP|[^]{4}ftyp(?:hei[cxms]|hev[cxms]|mif1|msf1|avi[fs])|II[*+]\0|MM\0[*+]|GIF8[79]a|BM[^]{12}[\x0c(48@l|]\0\0\0)/;
+// What a file of each kind begins with, by the ending such a file has. A HEIC and an AVIF say which
+// they are after "ftyp", where a film says it is one; "BM" could begin a letter, so a BMP is known
+// by its header's length as well.
+const HEADS: readonly (readonly [string, RegExp])[] = [
+  ["jpg", /^\xff\xd8\xff/],
+  ["png", /^\x89PNG\r\n\x1a\n/],
+  ["webp", /^RIFF[^]{4}WEBP/],
+  ["heic", /^[^]{4}ftyp(?:hei[cxms]|hev[cxms])/],
+  // The same kind of file, not saying what is in it.
+  ["heif", /^[^]{4}ftyp(?:mif1|msf1)/],
+  ["avif", /^[^]{4}ftypavi[fs]/],
+  ["tif", /^(?:II[*+]\0|MM\0[*+])/],
+  ["gif", /^GIF8[79]a/],
+  ["bmp", /^BM[^]{12}[\x0c(48@l|]\0\0\0/],
+];
 
-/** Whether a file whose first 32 bytes are `head` is a picture of a kind in PICTURES, whatever it is called. */
-export const isPicture = (head: Uint8Array): boolean => HEADS.test(String.fromCharCode(...head.subarray(0, 32)));
+/** The ending a picture has whose first 32 bytes are `head`, whatever it is called; undefined when it is no picture of a kind in PICTURES. */
+export function pictureKind(head: Uint8Array): string | undefined {
+  const text = String.fromCharCode(...head.subarray(0, 32));
+  return HEADS.find(([, begins]) => begins.test(text))?.[0];
+}
 
 /** Whether a credit can link to `value`: the page drops one that is not a web address. */
 export const isLink = (value: string): boolean => /^https?:\/\/[^\s/]/i.test(value) && URL.canParse(value);

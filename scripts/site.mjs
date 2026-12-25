@@ -29,7 +29,7 @@ const NOTE = "READ ME.txt";
 for (const name of Object.keys(process.env)) if (name.startsWith("VITE_SITE_")) delete process.env[name];
 const { settings } = await import("./site-plan.mjs");
 const { packet } = await import("./packet.mjs");
-const { oneFile } = await import("./one-file.mjs");
+const { artIn, oneFile } = await import("./one-file.mjs");
 const { isLink } = await import("../src/packet.ts");
 
 function stop(why, code = 1) {
@@ -91,9 +91,11 @@ mkdirSync(engine);
 for (const part of ["index.html", "package.json", "tsconfig.json", "vite.config.ts", "local.ts", "src", "scripts"]) cpSync(join(root, part), join(engine, part), { recursive: true });
 symlinkSync(join(root, "node_modules"), join(engine, "node_modules"));
 
-const made = join(work, key);
+// In a folder of its own: an artist may be called Wild, or Engine, as folders here are.
+const done = join(work, "done");
+const made = join(done, key);
 const site = join(made, "site");
-mkdirSync(made);
+mkdirSync(made, { recursive: true });
 const bun = (args, env = {}) => execFileSync(process.execPath, args, { cwd: engine, stdio: "inherit", env: { ...process.env, ...env } });
 try {
   bun(["scripts/art.mjs", pictures, "--credit", name, ...(of.link ? ["--credit-url", of.link] : [])]);
@@ -106,7 +108,7 @@ try {
   const [clear, wild] = ["clear", "wild"].map((mode) => join(work, mode));
   build("clear", "?wild", clear);
   build("wild", "?", wild);
-  writeFileSync(join(made, `${key}.html`), oneFile(clear, wild, join(site, "art")));
+  writeFileSync(join(made, `${key}.html`), oneFile({ clear, wild }, artIn(join(site, "art"))));
 } catch (error) {
   // What failed has said why, above.
   stop(`no site was made (${error.message.split("\n")[0]})`);
@@ -137,11 +139,11 @@ The pictures are yours. The code that moves them is fabulartor; its licence is i
 engine-license.txt and covers the code alone.
 `,
 );
-execFileSync("zip", ["-qrX", `${key}.zip`, key], { cwd: work, stdio: "inherit" });
+execFileSync("zip", ["-qrX", `${key}.zip`, key], { cwd: done, stdio: "inherit" });
 
 rmSync(folder, { recursive: true, force: true });
 renameSync(made, folder);
-renameSync(join(work, `${key}.zip`), zip);
+renameSync(join(done, `${key}.zip`), zip);
 console.log(`
 ${name}: ${folder}
 to look:  ${join(folder, `${key}.html`)} (opens by double-clicking)
