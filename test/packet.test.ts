@@ -151,6 +151,14 @@ test("a packet's folder is taken only when all of it is plain files, and its pic
     symlinkSync(join(good, "ink"), join(around, name));
     expect(() => packet(around, fresh())).toThrow(`"${name}"`);
   }
+  const within = folderOf({ "artist.json": artist, "001.png": png, ".hidden/notes.jpg": "passed over, being plain" });
+  expect(packet(within, fresh()).pictures).toBe(within);
+  symlinkSync(join(good, "001.heic"), join(within, ".hidden/002.heic"));
+  expect(() => packet(within, fresh())).toThrow('".hidden/002.heic"');
+  // Answers that are a link to nothing are still answers, so this is a packet, and is refused.
+  const dangling = folderOf({ "001.png": png });
+  symlinkSync(join(dangling, "nowhere.json"), join(dangling, "artist.json"));
+  expect(() => packet(dangling, fresh())).toThrow('"artist.json"');
 
   expect(() => packet(folderOf({ "artist.json": artist, "ink/001.JPG": "a letter" }), fresh())).toThrow('"ink/001.JPG"');
   expect(() => packet(folderOf({ "artist.json": "{ name:", "001.png": png }), fresh())).toThrow("artist.json");
@@ -184,7 +192,7 @@ test.skipIf(!canUnzip)("a zip gives the same packet however it was zipped", () =
     // Nothing hidden and nothing a Mac added: only what the artist put there.
     expect([how, got.answers, all]).toEqual([how, { name: "Some Artist" }, ["001.png", "artist.json", "ink", second]]);
   }
-  // A full set zipped in Finder has a second, hidden file for each of its pictures: not counted.
+  // A full set zipped in Finder has a second, hidden file for each of its pictures: none of them comes out.
   const full = Array.from({ length: 512 }, (_, i) => [{ name: `p/${i}.png`, data: png }, { name: `__MACOSX/p/._${i}.png`, data: "x" }]).flat();
   const whole = packet(zipOf([{ name: "p/artist.json", data: artist }, ...full]), fresh()).pictures;
   expect(pictures(whole)).toHaveLength(512);
@@ -240,4 +248,6 @@ test("an option beats the packet's answer, and what is left of the packet is hel
   // The packet's tagline is put right, so the next thing wrong with it is said instead.
   expect(complaint(dir, "--tagline", "paper, alive")).toStartWith('artist.json: "link":');
   expect(complaint(dir, "--tagline", `${long}t`)).toStartWith("--tagline:");
+  // One the page would drop without a word, for all that it starts as an address does.
+  expect(complaint(dir, "--tagline", "paper, alive", "--link", "https://exam ple.org/")).toStartWith("--link:");
 });

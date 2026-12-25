@@ -5,7 +5,7 @@
 // a .zip of one. A packet comes from somebody else, so all of it is looked at before ImageMagick
 // opens any of it.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import { answers, isPicture, PICTURES } from "../src/packet.ts";
 
@@ -24,7 +24,8 @@ const notPlain = (name) => new Error(`${JSON.stringify(name)} is a link or somet
  */
 export function packet(path, scratch, most = BYTES) {
   const isFolder = statSync(path).isDirectory();
-  if (isFolder && !existsSync(join(path, ANSWERS))) return { pictures: path, answers: {} };
+  // Not existsSync, which says no to a link that leads nowhere.
+  if (isFolder && !lstatSync(join(path, ANSWERS), { throwIfNoEntry: false })) return { pictures: path, answers: {} };
   const pictures = isFolder ? path : unpack(path, scratch, most);
   look(pictures, most);
   return { pictures, answers: answers(read(join(pictures, ANSWERS))) };
@@ -39,20 +40,18 @@ function read(file) {
   }
 }
 
-/** Throws unless all in `dir` is plain files and folders, few and small enough, and its pictures are pictures. A plain one whose name starts with a dot is passed over, as the art build passes it over. */
+/** Throws unless all in `dir` is plain files and folders, few and small enough, and its pictures are pictures. In what is hidden, by a name that starts with a dot, only links are looked for: the art build passes the rest over. */
 function look(dir, most) {
   let files = 0;
   let bytes = 0;
-  const into = (folder) => {
+  const into = (folder, hidden) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const file = join(folder, entry.name);
       const name = relative(dir, file);
       if (!entry.isDirectory() && !entry.isFile()) throw notPlain(name);
-      if (entry.name.startsWith(".")) continue;
-      if (entry.isDirectory()) {
-        into(file);
-        continue;
-      }
+      const passed = hidden || entry.name.startsWith(".");
+      if (entry.isDirectory()) into(file, passed);
+      if (passed || entry.isDirectory()) continue;
       if (++files > FILES) throw tooMany();
       bytes += statSync(file).size;
       if (bytes > most) throw tooBig();
@@ -61,7 +60,7 @@ function look(dir, most) {
       }
     }
   };
-  into(dir);
+  into(dir, false);
 }
 
 function head(file) {
