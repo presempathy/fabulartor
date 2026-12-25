@@ -37,13 +37,10 @@ main {
   padding: clamp(2rem, 7vw, 5rem) max(1.1rem, env(safe-area-inset-right)) 4rem max(1.1rem, env(safe-area-inset-left));
 }
 
-/* While files are held over the page, it says where they will go; the frame would take them for its own. */
+/* While files are held over the page, it says where they will go. */
 main.over {
   outline: 3px dashed var(--sun);
   outline-offset: -0.6rem;
-}
-main.over iframe {
-  pointer-events: none;
 }
 
 h1,
@@ -77,8 +74,9 @@ header p {
   margin-top: 1rem;
   font-size: 1.15rem;
 }
+/* Still there: a screen reader does not hear a place fill that was not. */
 p:empty {
-  display: none;
+  margin: 0;
 }
 
 button,

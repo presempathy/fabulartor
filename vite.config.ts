@@ -15,6 +15,9 @@ export default defineConfig(({ mode }) => {
   return {
     define: { "import.meta.env.WHITEOUTS": JSON.stringify(mine.whiteouts ? "on" : "off") },
     root: import.meta.dirname,
+    // Every setting with this start is written into the page, used or not, so no other is: what else
+    // is set where a site is built may be private.
+    envPrefix: "VITE_SITE_",
     base: "./",
     plugins: [react(), { name: "site", transformIndexHtml: { order: "pre", handler: (html: string) => page(html, own) } }],
     server: { host: "127.0.0.1", port: 3329, strictPort: true },

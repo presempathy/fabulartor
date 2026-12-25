@@ -69,7 +69,7 @@ test.skipIf(!canBuild)(
     expect(spawnSync("magick", [join(pictures, "a.jpg"), "-format", "%[EXIF:ImageDescription]", "info:"], { encoding: "utf8" }).stdout).toBe(where);
     const out = join(scratch, "out");
     // Another site's settings in the environment must not reach this one.
-    const other = { VITE_SITE_NAME: "Somebody Else", VITE_SITE_WORD: "somebody", VITE_SITE_KEY: "Not A Key" };
+    const other = { VITE_SITE_NAME: "Somebody Else", VITE_SITE_WORD: "somebody", VITE_SITE_KEY: "Not A Key", VITE_ELSEWHERE: "private-one" };
     const args = [pictures, "--name", "Zoë O'Hara", "--link", "https://example.org/", "--out", out];
     const first = run(args, other);
     if (first.status !== 0) console.error(first.stderr);
@@ -84,7 +84,7 @@ test.skipIf(!canBuild)(
       expect(script).toMatch(new RegExp(`VITE_SITE_MODE:.${mode}\\W`));
       expect(script).toContain(`VITE_SITE_OTHER:\`${link}\``);
       expect(script).toMatch(/VITE_SITE_YOUR_ART:.off\W/);
-      expect(script).not.toContain("somebody");
+      expect(script).not.toMatch(/somebody|private-one/);
       expect(script).not.toContain("made from these pictures"); // nothing of the artist's form
       expect(script).not.toContain(scratch); // no folder of the computer it was made on
       const index = JSON.parse(readFileSync(join(page, "art", "index.json"), "utf8"));

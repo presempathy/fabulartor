@@ -36,12 +36,12 @@ function given(draft: Draft): { name: string } & Partial<Record<Field, string>> 
   return needsKey(rest.name) && key ? { ...rest, key } : rest;
 }
 
-/** The option `settings()` refuses these for, if it refuses them. */
+/** The option `settings()` refuses these for, if it refuses them; "?" if it does not say, which is a refusal all the same. */
 function refused(of: Partial<Record<Field, string>>): string | undefined {
   try {
     settings(of);
   } catch (error) {
-    return /^--([a-z]+)/.exec((error as Error).message)?.[1];
+    return /^--([a-z]+)/.exec((error as Error).message)?.[1] ?? "?";
   }
 }
 
@@ -114,7 +114,7 @@ export function packetOf(draft: Draft, today: Date): { name: string; files: { pa
 }
 
 /** The kinds (`pictureKind`) that only some browsers show. */
-const SOME = ["heic", "avif", "tif"];
+const SOME = ["heic", "heif", "avif", "tif"];
 
 /** What is said in place of a picture that has no small copy here. */
 export const unseen = ({ name, kind }: Picture): string =>

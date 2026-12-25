@@ -14,6 +14,8 @@ import { zipOf } from "./zip";
 
 const KINDS = "JPG, PNG, HEIC, WebP, AVIF, GIF, TIFF or BMP";
 
+const few = (names: string[]) => `${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`;
+
 /** A place's fault, beside it. The empty line is always there, so a screen reader hears it fill. */
 const Wrong = ({ at, says }: { at: Place; says?: string }) => (
   <span className="wrong" id={`${at}-wrong`} role="status">
@@ -63,8 +65,8 @@ function Tile({ picture, number, thumb, onMark }: { picture: Picture; number: nu
   );
 }
 
-/** The engine, showing the first of their pictures, made again once they have been still for a moment. */
-function Moving({ draft, thumbs }: { draft: Draft; thumbs: Record<string, string> }) {
+/** The engine, showing the first of their pictures, made again once they have been still for a moment. `onFrame` is given the window it runs in. */
+function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<string, string>; onFrame: (frame: Window) => void }) {
   const [able] = useState(canMove);
   const [asked, setAsked] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [page, setPage] = useState("");
@@ -123,13 +125,15 @@ function Moving({ draft, thumbs }: { draft: Draft; thumbs: Record<string, string
       <h2 id="moving">See it move</h2>
       {!able && <p>This browser cannot show your pictures moving. Everything else here works, and your site will move.</p>}
       {able && !all && <p>Your pictures move here once you have added some.</p>}
-      {able && !!all && settled && none && <p>This browser cannot show any of these pictures, so they cannot move here. They will on your site.</p>}
+      {able && !!all && settled && none && (
+        <p>{shown.ink.length ? "Your pictures move here once there is one this browser can show that is not a line drawing." : "This browser cannot show any of these pictures, so they cannot move here. They will on your site."}</p>
+      )}
       {able && !asked && !none && (
         <button type="button" onClick={() => setAsked(true)}>
           Start it moving
         </button>
       )}
-      {page && !none && <iframe title="Your pictures, moving" srcDoc={page} />}
+      {page && !none && <iframe title="Your pictures, moving" srcDoc={page} onLoad={(event) => onFrame(event.currentTarget.contentWindow!)} />}
       {ready && !page && !says && <p>Waiting until you have finished adding.</p>}
       <p role="status">{says || (page && count > 0 && `${count < all ? `This shows ${count} of your ${all} pictures; your site has them all. ` : ""}Your site says your name where this says fabulartor.`)}</p>
     </section>
@@ -145,7 +149,7 @@ export function Form() {
   const [draft, setDraft] = useState<Draft>(BLANK);
   /** By picture: an address for its small copy, or "" when this browser cannot show it. Not there until it has been tried. */
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const [turned, setTurned] = useState<string[]>([]);
+  const [turned, setTurned] = useState("");
   const [tried, setTried] = useState(false);
   const [linkLeft, setLinkLeft] = useState(false);
   const [open, setOpen] = useState(false);
@@ -155,6 +159,10 @@ export function Form() {
   const [saved, setSaved] = useState<Saved | null>(null);
   /** Whether this browser is keeping the draft: not asked yet, yes, no, or no because a later version's is there. */
   const [keeping, setKeeping] = useState<"asking" | "yes" | "no" | "later">("asking");
+  /** How many pictures were in the draft last kept; -1 before any was. */
+  const [written, setWritten] = useState(-1);
+  /** Whether the page was cleared before the kept draft had been read, which is then not to come back. */
+  const cleared = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
   /** How many changes and saves there have been, so a file still being packed knows it is out of date. */
   const changes = useRef(0);
@@ -169,7 +177,7 @@ export function Form() {
   const change = useCallback((next: (now: Draft) => Draft) => {
     changes.current++;
     setDraft(next);
-    setTurned([]);
+    setTurned("");
     setSaving((says) => (packing(says) || says === CHANGED ? CHANGED : ""));
     replaceSaved(null);
   }, []);
@@ -185,7 +193,7 @@ export function Form() {
     const reading = deadline(readDraft(), 5000, "the browser's store did not answer");
     reading.done.then(
       (found) => {
-        if (found && found !== "later") setDraft((now) => together(found, now));
+        if (found && found !== "later" && !cleared.current) setDraft((now) => together(found, now));
         setKeeping(found === "later" ? "later" : "yes");
       },
       notKept,
@@ -195,7 +203,10 @@ export function Form() {
 
   useEffect(() => {
     if (keeping !== "yes") return;
-    const timer = window.setTimeout(() => keep(draft).catch(notKept), 400);
+    const timer = window.setTimeout(() => {
+      // Long, for a phone with many photos to write.
+      deadline(keep(draft), 60_000, "the browser's store did not finish").done.then(() => setWritten(draft.pictures.length), notKept);
+    }, 400);
     return () => window.clearTimeout(timer);
   }, [draft, keeping]);
 
@@ -204,8 +215,9 @@ export function Form() {
   useEffect(() => {
     if (!next) return;
     let gone = false;
-    small(next.file, 360)
-      .catch(() => null)
+    // One that never opens must not hold up those after it.
+    deadline(small(next.file, 360), 60_000, "the picture did not open")
+      .done.catch(() => null)
       .then((copy) => !gone && setThumbs((now) => ({ ...now, [next.id]: copy ? URL.createObjectURL(copy) : "" })));
     return () => {
       gone = true;
@@ -216,23 +228,30 @@ export function Form() {
     async (files: File[]) => {
       const found: Picture[] = [];
       const not: string[] = [];
+      const unread: string[] = [];
       for (const file of files) {
-        // A folder dropped here, or a file that has gone since, cannot be read, and is no picture either.
-        const kind = await file.slice(0, 32).arrayBuffer().then((head) => pictureKind(new Uint8Array(head)), () => undefined);
-        if (kind) found.push({ id: crypto.randomUUID(), file, name: file.name, kind, ink: false, out: false });
+        const head = await file.slice(0, 32).arrayBuffer().catch(() => null);
+        const kind = head && pictureKind(new Uint8Array(head));
+        if (!head) unread.push(file.name);
+        else if (kind) found.push({ id: crypto.randomUUID(), file, name: file.name, kind, ink: false, out: false });
         else not.push(file.name);
       }
       if (found.length) change((now) => ({ ...now, pictures: [...now.pictures, ...found] }));
-      setTurned(not);
+      setTurned([not.length && `${few(not)}: not a picture this can use, which is ${KINDS}.`, unread.length && `${few(unread)}: could not be read. If that is a folder, open it and drop the pictures inside.`].filter(Boolean).join(" "));
     },
     [change],
   );
 
-  useEffect(() => {
+  /**
+   * Takes files dropped on `on`, a window: this page's, and the preview's, whose drops do not reach
+   * this one. It takes them on their way in, since the engine there refuses them (`takeDrops`).
+   */
+  const listen = useCallback((on: Window) => {
     const files = (event: DragEvent) => event.dataTransfer?.types.includes("Files");
     const drag = (event: DragEvent) => {
       if (!files(event)) return;
       event.preventDefault();
+      event.stopPropagation();
       setOver(true);
     };
     const leave = (event: DragEvent) => event.relatedTarget === null && setOver(false);
@@ -240,17 +259,20 @@ export function Form() {
       setOver(false);
       if (!files(event)) return;
       event.preventDefault();
-      void add([...(event.dataTransfer?.files ?? [])]);
+      event.stopPropagation();
+      // As files of this window's own, which is how they are told from other things later.
+      void add([...(event.dataTransfer?.files ?? [])].map((file) => new File([file], file.name, { type: file.type })));
     };
-    window.addEventListener("dragover", drag);
-    window.addEventListener("dragleave", leave);
-    window.addEventListener("drop", drop);
+    on.addEventListener("dragover", drag, true);
+    on.addEventListener("dragleave", leave);
+    on.addEventListener("drop", drop, true);
     return () => {
-      window.removeEventListener("dragover", drag);
-      window.removeEventListener("dragleave", leave);
-      window.removeEventListener("drop", drop);
+      on.removeEventListener("dragover", drag, true);
+      on.removeEventListener("dragleave", leave);
+      on.removeEventListener("drop", drop, true);
     };
   }, [add]);
+  useEffect(() => listen(window), [listen]);
 
   const all = faults(draft);
   // One is said as soon as it is known; that a place is empty, and a link still being typed, can wait.
@@ -295,6 +317,7 @@ export function Form() {
     setAgain(false);
     change(() => BLANK);
     setSaving("");
+    if (keeping === "asking") cleared.current = true;
     // At once, not after a pause: they may close the page straight after clearing it.
     if (keeping === "yes") void keep(BLANK).catch(notKept);
     window.scrollTo(0, 0);
@@ -327,7 +350,7 @@ export function Form() {
         <p id="pictures-note">Or drop them anywhere on this page. Photos of paintings and drawings are fine. Pictures stay on this device until you send the file.</p>
         <Wrong at="pictures" says={said("pictures")} />
         <p role="status" className="wrong">
-          {turned.length > 0 && `▲ ${turned.slice(0, 5).join(", ")}${turned.length > 5 ? ` and ${turned.length - 5} more` : ""}: not a picture this can use, which is ${KINDS}.`}
+          {turned && `▲ ${turned}`}
         </p>
         {draft.pictures.length > 0 && (
           <>
@@ -343,7 +366,7 @@ export function Form() {
         )}
       </section>
 
-      <Moving draft={draft} thumbs={thumbs} />
+      <Moving draft={draft} thumbs={thumbs} onFrame={listen} />
 
       <section aria-labelledby="you">
         <h2 id="you">You</h2>
@@ -399,7 +422,7 @@ export function Form() {
 
       <footer>
         <p role="status">
-          {keeping === "yes" && "Kept on this device for now, so you can close this page and come back to it."}
+          {keeping === "yes" && written >= 0 && (written === draft.pictures.length ? "Kept on this device for now, so you can close this page and come back to it." : "Keeping your pictures on this device…")}
           {keeping === "no" && "This browser is not keeping your work: finish before you close the page."}
           {keeping === "later" && "A newer version of this page left work on this device. It is still there, untouched, and what you do now is not kept."}
         </p>

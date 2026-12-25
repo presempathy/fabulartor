@@ -14,11 +14,13 @@ import { holding, joined, oneFile, parts } from "./one-file.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const out = resolve(process.argv[2] ?? join(root, "dist-form"));
+const part = join(out, ".index.html.part");
 const work = realpathSync(mkdtempSync(join(tmpdir(), "fabulartor-form-")));
-process.on("exit", () => rmSync(work, { recursive: true, force: true }));
+process.on("exit", () => [work, part].forEach((left) => rmSync(left, { recursive: true, force: true })));
 
 // The engine as it comes, clear, showing the art it is handed and no other. Blank is a setting's
-// own value, so that none in this checkout's .env files, which are another site's, is taken.
+// own value, so that none of these in this checkout's .env files, which are another site's, is taken.
+for (const name of Object.keys(process.env)) if (name.startsWith("VITE_SITE_")) delete process.env[name];
 const own = { NAME: "", TAGLINE: "", DESCRIPTION: "", WORD: "", LETTERS: "", OTHER: "", KEY: "fabulartor-form", MODE: "clear", YOUR_ART: "off", MADE_UP: "off" };
 const env = { ...process.env, NODE_ENV: "production", ...Object.fromEntries(Object.entries(own).map(([name, value]) => [`VITE_SITE_${name}`, value])) };
 function build(name, ...from) {
@@ -32,6 +34,6 @@ const form = parts(build("form", "src/form"));
 if (/<\/script|<!--/i.test(form.script)) throw new Error("the form's script holds text that would end it early inside a page");
 const page = joined(form, [holding("engine", engine), `<script type="module">${form.script}</script>`]);
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, ".index.html.part"), page);
-renameSync(join(out, ".index.html.part"), join(out, "index.html"));
+writeFileSync(part, page);
+renameSync(part, join(out, "index.html"));
 console.log(`the form: ${join(out, "index.html")} (opens by double-clicking)`);

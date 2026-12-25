@@ -16,7 +16,9 @@ const HEADS: readonly (readonly [string, RegExp])[] = [
   ["jpg", /^\xff\xd8\xff/],
   ["png", /^\x89PNG\r\n\x1a\n/],
   ["webp", /^RIFF[^]{4}WEBP/],
-  ["heic", /^[^]{4}ftyp(?:hei[cxms]|hev[cxms]|mif1|msf1)/],
+  ["heic", /^[^]{4}ftyp(?:hei[cxms]|hev[cxms])/],
+  // The same kind of file, not saying what is in it.
+  ["heif", /^[^]{4}ftyp(?:mif1|msf1)/],
   ["avif", /^[^]{4}ftypavi[fs]/],
   ["tif", /^(?:II[*+]\0|MM\0[*+])/],
   ["gif", /^GIF8[79]a/],

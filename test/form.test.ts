@@ -145,8 +145,8 @@ test("a picture with no small copy is said to need another browser only when it 
   // The kinds as they are found in a file's first bytes, which is where the form has them from.
   const kinds = (heads: string[]) => heads.map((head) => String(pictureKind(Buffer.from(head, "latin1"))));
   const says = (kind: string) => unseen({ ...some(1)[0], name: "IMG_1", kind });
-  const [few, most] = [kinds(["....ftypheic", "....ftypavif", "II*\0", "MM\0*"]), kinds(["\xff\xd8\xff", "\x89PNG\r\n\x1a\n", "GIF89a", "RIFF....WEBP"])];
-  expect([...few, ...most]).toEqual(["heic", "avif", "tif", "tif", "jpg", "png", "gif", "webp"]);
+  const [few, most] = [kinds(["....ftypheic", "....ftypmif1", "....ftypmsf1", "....ftypavif", "II*\0", "MM\0*"]), kinds(["\xff\xd8\xff", "\x89PNG\r\n\x1a\n", "GIF89a", "RIFF....WEBP"])];
+  expect([...few, ...most]).toEqual(["heic", "heif", "heif", "avif", "tif", "tif", "jpg", "png", "gif", "webp"]);
   for (const kind of few) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this browser cannot show this one. It will still be used. To see it here, open this page in Safari."]);
   for (const kind of most) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this one could not be shown here. It may be damaged, or very large. Look at it before you send it, or leave it out."]);
 });
@@ -164,13 +164,14 @@ test("the preview shows the first pictures this browser can, with room for drawi
 test("just form writes one page that needs no other file, with the engine in it showing only what it is handed", () => {
   const out = join(scratch, "built");
   // Another site's settings in the environment must not reach this one.
-  const env = { ...process.env, VITE_SITE_NAME: "Somebody Else", VITE_SITE_MODE: "wild", VITE_SITE_OTHER: "wild/" };
+  const env = { ...process.env, VITE_SITE_NAME: "Somebody Else", VITE_SITE_MODE: "wild", VITE_SITE_OTHER: "wild/", VITE_SITE_ODD: "odd-one", VITE_ELSEWHERE: "private-one" };
   const made = spawnSync(process.execPath, [join(import.meta.dir, "..", "scripts", "form.mjs"), out], { encoding: "utf8", env, timeout: 60_000 });
   if (made.status !== 0) console.error(made.stderr);
   expect([made.status, readdirSync(out)]).toEqual([0, ["index.html"]]);
   const page = readFileSync(join(out, "index.html"), "utf8");
   expect(page).toContain(PERMISSION);
-  expect(page).not.toContain("Somebody Else");
+  // Nor anything else that is set where it is built: this page is put online.
+  expect(page).not.toMatch(/Somebody Else|odd-one|private-one/);
   expect(page).not.toMatch(/<(?:script|link|img)[^>]*\s(?:src|href)="(?!data:)/);
 
   const engine: string = JSON.parse(/<script id="engine" type="application\/json">(.*)<\/script>/.exec(page)![1]);
