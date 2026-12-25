@@ -11,9 +11,10 @@ import { join } from "node:path";
 import { packet } from "../scripts/packet.mjs";
 import { settings } from "../scripts/site-plan.mjs";
 import { draftOf, noteOf, together } from "../src/form/keep";
-import { asLink, BLANK, type Draft, faults, fromName, needsKey, packetOf, PERMISSION, sample } from "../src/form/plan";
+import { asLink, BLANK, type Draft, faults, fromName, needsKey, packetOf, PERMISSION, sample, unseen } from "../src/form/plan";
 import { withArt } from "../src/form/preview";
 import { zipOf } from "../src/form/zip";
+import { pictureKind } from "../src/packet";
 
 const scratch = mkdtempSync(join(tmpdir(), "fabulartor-form-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -50,7 +51,8 @@ test("the form and the build agree on names, and only a name with no letter or d
   expect(wrong(draft({ name: "n".repeat(61) }))).toEqual([["name", "At most 60 characters."]]);
   expect(needsKey("北斎")).toBe(true);
   expect(faults(draft({ name: "北斎" }))).toEqual([{ at: "key", says: "Type a short name for the web, in the letters a to z.", missing: true }]);
-  expect(wrong(draft({ name: "北斎", key: "Hoku sai" }))).toEqual([["key", "Small letters a to z, digits and dashes, at most 40, starting with a letter or a digit."]]);
+  expect(wrong(draft({ name: "北斎", key: "Hoku sai" }))).toEqual([["key", "Small letters a to z, digits, dots and dashes, at most 40, starting with a letter or a digit."]]);
+  expect(wrong(draft({ name: "北斎", key: "hoku.sai" }))).toEqual([]);
   expect(wrong(draft({ name: "北斎", key: "hokusai" }))).toEqual([]);
   // One typed for an earlier name is not what the next name is called.
   expect(packetOf(draft({ name: "Zoë", key: "hokusai" }), new Date()).name).toBe("zoe.zip");
@@ -115,7 +117,7 @@ test.skipIf(!canUnzip)("the packet it saves is one just site takes, with the sam
 
 test("a picture whose reading fails part way stops the packet, rather than going in short", async () => {
   const torn = { stream: () => new ReadableStream({ start: (to) => to.error(new Error("the card was taken out")) }) } as unknown as Blob;
-  expect(zipOf([{ path: "001.png", body: new Blob([png]) }, { path: "002.png", body: torn }])).rejects.toThrow("the card was taken out");
+  await expect(zipOf([{ path: "001.png", body: new Blob([png]) }, { path: "002.png", body: torn }])).rejects.toThrow("the card was taken out");
 });
 
 test("a draft written down and read back is the same, but for a picture that has gone", () => {
@@ -139,7 +141,17 @@ test("a draft from a later version of the page is told apart, so it can be left 
   expect(draftOf({ ...noteOf(draft()), version: 2 }, () => undefined)).toBe("later");
 });
 
-test("the preview shows the first pictures this browser can, with room for drawings, and never drawings alone", () => {
+test("a picture with no small copy is said to need another browser only when it is of a kind that may", () => {
+  // The kinds as they are found in a file's first bytes, which is where the form has them from.
+  const kinds = (heads: string[]) => heads.map((head) => String(pictureKind(Buffer.from(head, "latin1"))));
+  const says = (kind: string) => unseen({ ...some(1)[0], name: "IMG_1", kind });
+  const [few, most] = [kinds(["....ftypheic", "....ftypavif", "II*\0", "MM\0*"]), kinds(["\xff\xd8\xff", "\x89PNG\r\n\x1a\n", "GIF89a", "RIFF....WEBP"])];
+  expect([...few, ...most]).toEqual(["heic", "avif", "tif", "tif", "jpg", "png", "gif", "webp"]);
+  for (const kind of few) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this browser cannot show this one. It will still be used. To see it here, open this page in Safari."]);
+  for (const kind of most) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this one could not be shown here. It may be damaged, or very large. Look at it before you send it, or leave it out."]);
+});
+
+test("the preview shows the first pictures this browser can, with room for drawings", () => {
   const ids = (list: { id: string }[]) => list.map(({ id }) => id);
   const many = draft({}, [...some(1, { out: true }), ...some(30, {}, 1), ...some(20, { ink: true }, 31)]);
   const shown = sample(many, (id) => id !== "p2");

@@ -39,9 +39,11 @@ export function parts(dir) {
 }
 
 /** A build's `page` with its style in its head and `scripts` last, once what it says while it loads has been read. */
-export const joined = ({ page, style }, scripts) =>
+export function joined({ page, style }, scripts) {
+  if (/<\/style/i.test(style)) throw new Error("the stylesheet holds text that would end it early inside a page");
   // Functions, since "$&" in a string would be taken for a pattern.
-  page.replace("</head>", () => `<style>${style}</style>\n</head>`).replace("</body>", () => `${scripts.join("\n")}\n</body>`);
+  return page.replace("</head>", () => `<style>${style}</style>\n</head>`).replace("</body>", () => `${scripts.join("\n")}\n</body>`);
+}
 
 /** Every file of the art in the folder `dir`, as the page asks for it and as an address that holds it. */
 export function artIn(dir) {

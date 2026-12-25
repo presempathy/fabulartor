@@ -62,7 +62,7 @@ export function asLink(text: string): string {
 
 const RULES: Record<Exclude<Field, "link">, string> = {
   name: "At most 60 characters.",
-  key: "Small letters a to z, digits and dashes, at most 40, starting with a letter or a digit.",
+  key: "Small letters a to z, digits, dots and dashes, at most 40, starting with a letter or a digit.",
   tagline: "At most 80 characters.",
   description: "At most 300 characters.",
   word: "2 to 24 letters, a to z, with no spaces. A few words are taken, such as help and love.",
@@ -112,6 +112,15 @@ export function packetOf(draft: Draft, today: Date): { name: string; files: { pa
     ],
   };
 }
+
+/** The kinds (`pictureKind`) that only some browsers show. */
+const SOME = ["heic", "avif", "tif"];
+
+/** What is said in place of a picture that has no small copy here. */
+export const unseen = ({ name, kind }: Picture): string =>
+  SOME.includes(kind)
+    ? `${name}: this browser cannot show this one. It will still be used. To see it here, open this page in Safari.`
+    : `${name}: this one could not be shown here. It may be damaged, or very large. Look at it before you send it, or leave it out.`;
 
 /** The most pictures the preview shows: a phone has less room than a site's visitor. */
 const SAMPLE = 24;

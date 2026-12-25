@@ -4,10 +4,11 @@
 // The page an artist fills in: pictures, a name, a tick, and one file to send. Nothing leaves the
 // browser. What is right and wrong, and what is in the file, is plan.ts's to say.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { deadline } from "../deadline";
 import { small } from "../ingest";
 import { pictureKind } from "../packet";
 import { draft as readDraft, keep, together } from "./keep";
-import { asLink, BLANK, type Draft, type Fault, faults, type Field, fromName, kept, needsKey, packetOf, PERMISSION, type Picture, type Place, sample, size } from "./plan";
+import { asLink, BLANK, type Draft, type Fault, faults, type Field, fromName, kept, needsKey, packetOf, PERMISSION, type Picture, type Place, sample, size, unseen } from "./plan";
 import { canMove, moving } from "./preview";
 import { zipOf } from "./zip";
 
@@ -53,7 +54,7 @@ function Tile({ picture, number, thumb, onMark }: { picture: Picture; number: nu
   return (
     <li className={picture.out ? "tile out" : "tile"}>
       <div className="hung">
-        {thumb ? <img src={thumb} alt={`Picture ${number}, ${picture.name}`} /> : <p>{thumb === undefined ? "…" : `${picture.name}: this browser cannot show this one. It will still be used. To see it here, open this page in Safari.`}</p>}
+        {thumb ? <img src={thumb} alt={`Picture ${number}, ${picture.name}`} /> : <p>{thumb === undefined ? "…" : unseen(picture)}</p>}
         {picture.out && <strong>Left out</strong>}
       </div>
       {mark("ink", "Line drawing")}
@@ -106,19 +107,29 @@ function Moving({ draft, thumbs }: { draft: Draft; thumbs: Record<string, string
     // The pictures by name, not the draft: typing a name does not start it again.
   }, [ready, which]);
 
+  // With nothing left to show, the last ones are let go.
+  const none = !shown.color.length;
+  useEffect(() => {
+    if (!none) return;
+    release.current();
+    release.current = () => {};
+    setPage("");
+    setSays("");
+  }, [none]);
+
   const all = kept(draft).length;
   return (
     <section aria-labelledby="moving">
       <h2 id="moving">See it move</h2>
       {!able && <p>This browser cannot show your pictures moving. Everything else here works, and your site will move.</p>}
       {able && !all && <p>Your pictures move here once you have added some.</p>}
-      {able && !!all && settled && !shown.color.length && <p>This browser cannot show any of these pictures, so they cannot move here. They will on your site.</p>}
-      {able && !asked && shown.color.length > 0 && (
+      {able && !!all && settled && none && <p>This browser cannot show any of these pictures, so they cannot move here. They will on your site.</p>}
+      {able && !asked && !none && (
         <button type="button" onClick={() => setAsked(true)}>
           Start it moving
         </button>
       )}
-      {page && shown.color.length > 0 && <iframe title="Your pictures, moving" srcDoc={page} />}
+      {page && !none && <iframe title="Your pictures, moving" srcDoc={page} />}
       {ready && !page && !says && <p>Waiting until you have finished adding.</p>}
       <p role="status">{says || (page && count > 0 && `${count < all ? `This shows ${count} of your ${all} pictures; your site has them all. ` : ""}Your site says your name where this says fabulartor.`)}</p>
     </section>
@@ -126,6 +137,9 @@ function Moving({ draft, thumbs }: { draft: Draft; thumbs: Record<string, string
 }
 
 type Saved = { name: string; file: File; url: string };
+
+const CHANGED = "▲ Something changed while the file was being made. Save it again.";
+const packing = (says: string) => says.startsWith("Packing");
 
 export function Form() {
   const [draft, setDraft] = useState<Draft>(BLANK);
@@ -142,35 +156,46 @@ export function Form() {
   /** Whether this browser is keeping the draft: not asked yet, yes, no, or no because a later version's is there. */
   const [keeping, setKeeping] = useState<"asking" | "yes" | "no" | "later">("asking");
   const picker = useRef<HTMLInputElement>(null);
-  /** How many changes there have been, so a file still being packed knows it is out of date. */
+  /** How many changes and saves there have been, so a file still being packed knows it is out of date. */
   const changes = useRef(0);
 
+  /** Puts `next` in place of the saved file, which is let go. */
+  const replaceSaved = (next: Saved | null) =>
+    setSaved((was) => {
+      if (was) URL.revokeObjectURL(was.url);
+      return next;
+    });
   /** Every change goes through here: a file saved before it is no longer what is on the page. */
   const change = useCallback((next: (now: Draft) => Draft) => {
     changes.current++;
     setDraft(next);
     setTurned([]);
-    setSaving("");
-    setSaved((was) => {
-      if (was) URL.revokeObjectURL(was.url);
-      return null;
-    });
+    setSaving((says) => (packing(says) || says === CHANGED ? CHANGED : ""));
+    replaceSaved(null);
   }, []);
   const say = (field: Field) => (text: string) => change((now) => ({ ...now, said: { ...now.said, [field]: text } }));
 
+  /** The reason is the browser's own, and no help to an artist; it is there for whoever looks into it. */
+  const notKept = (error: Error) => {
+    console.warn(`the draft is not kept: ${error.message}`);
+    setKeeping("no");
+  };
   useEffect(() => {
-    readDraft().then(
+    // A browser's store can fail to answer at all, and then nobody would be told.
+    const reading = deadline(readDraft(), 5000, "the browser's store did not answer");
+    reading.done.then(
       (found) => {
         if (found && found !== "later") setDraft((now) => together(found, now));
         setKeeping(found === "later" ? "later" : "yes");
       },
-      () => setKeeping("no"),
+      notKept,
     );
+    return reading.cancel;
   }, []);
 
   useEffect(() => {
     if (keeping !== "yes") return;
-    const timer = window.setTimeout(() => keep(draft).catch(() => setKeeping("no")), 400);
+    const timer = window.setTimeout(() => keep(draft).catch(notKept), 400);
     return () => window.clearTimeout(timer);
   }, [draft, keeping]);
 
@@ -246,13 +271,15 @@ export function Form() {
       return;
     }
     const packet = packetOf(draft, new Date());
-    const as = changes.current;
+    const as = ++changes.current;
+    // Said before the first picture is in, since that alone can take a while, and a second press must find it said.
+    setSaving(`Packing 0 of ${packet.files.length}`);
     try {
       const zip = await zipOf(packet.files, (done) => as === changes.current && setSaving(`Packing ${done} of ${packet.files.length}`));
-      if (as !== changes.current) return setSaving("▲ Something changed while the file was being made. Save it again.");
+      if (as !== changes.current) return;
       const file = new File([zip], packet.name, { type: "application/zip" });
       const url = URL.createObjectURL(file);
-      setSaved({ name: packet.name, file, url });
+      replaceSaved({ name: packet.name, file, url });
       setSaving("");
       Object.assign(document.createElement("a"), { href: url, download: packet.name }).click();
     } catch (error) {
@@ -267,7 +294,17 @@ export function Form() {
     setLinkLeft(false);
     setAgain(false);
     change(() => BLANK);
+    setSaving("");
+    // At once, not after a pause: they may close the page straight after clearing it.
+    if (keeping === "yes") void keep(BLANK).catch(notKept);
     window.scrollTo(0, 0);
+  }
+
+  function share({ name, file }: Saved) {
+    navigator.share({ files: [file] }).catch((error: Error) => {
+      // They closed it themselves.
+      if (error.name !== "AbortError") setSaving(`▲ ${name} is saved, but could not be sent from here (${error.message}). Send it the way you send any file.`);
+    });
   }
 
   const canShare = !!saved && !!navigator.canShare?.({ files: [saved.file] });
@@ -342,14 +379,14 @@ export function Form() {
           {PERMISSION}
         </label>
         <Wrong at="permission" says={said("permission")} />
-        <button type="button" className="main" onClick={() => void save()} disabled={saving.startsWith("Packing")}>
+        <button type="button" className="main" onClick={() => void save()} disabled={packing(saving)}>
           Save my packet
         </button>
         <p role="status">{saving || (saved && `Saved as ${saved.name} (${size(saved.file.size)}). Send it to the person who sent you here.`)}</p>
         {saved && (
           <p className="row">
             {canShare && (
-              <button type="button" onClick={() => void navigator.share({ files: [saved.file] }).catch(() => undefined)}>
+              <button type="button" onClick={() => share(saved)}>
                 Send it from here
               </button>
             )}

@@ -58,7 +58,15 @@ test.skipIf(!canBuild)(
   () => {
     const pictures = join(scratch, "pictures");
     mkdirSync(pictures);
-    spawnSync("magick", ["-seed", "1", "-size", "320x240", "plasma:fractal", join(pictures, "a.png")]);
+    // As a phone writes one: where it was taken is in the file, in the notes before the picture.
+    const photo = spawnSync("magick", ["-seed", "1", "-size", "320x240", "plasma:fractal", "jpg:-"]).stdout;
+    const where = "51.4779N 0.0015W";
+    const notes = Buffer.concat([Buffer.from("Exif\0\0II*\0\x08\0\0\0\x01\0\x0e\x01\x02\0\x11\0\0\0\x1a\0\0\0\0\0\0\0", "latin1"), Buffer.from(where + "\0")]);
+    const taken = Buffer.concat([photo.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, notes.length + 2]), notes, photo.subarray(2)]);
+    writeFileSync(join(pictures, "a.jpg"), taken);
+    mkdirSync(join(pictures, "ink"));
+    writeFileSync(join(pictures, "ink", "b.jpg"), taken);
+    expect(spawnSync("magick", [join(pictures, "a.jpg"), "-format", "%[EXIF:ImageDescription]", "info:"], { encoding: "utf8" }).stdout).toBe(where);
     const out = join(scratch, "out");
     // Another site's settings in the environment must not reach this one.
     const other = { VITE_SITE_NAME: "Somebody Else", VITE_SITE_WORD: "somebody", VITE_SITE_KEY: "Not A Key" };
@@ -94,6 +102,8 @@ test.skipIf(!canBuild)(
       expect(held(mode)).not.toContain(scratch);
     }
     const files = (readdirSync(join(site, "art"), { recursive: true }) as string[]).filter((file) => /\.\w+$/.test(file));
+    // The form tells the artist that where a photo was taken is not in the site.
+    for (const file of files) expect([file, readFileSync(join(site, "art", file)).includes(where)]).toEqual([file, false]);
     expect(Object.keys(held("art")).sort()).toEqual(files.map((file) => `./art/${file}`).sort());
     // Where to look is a file that opens by itself, never an address on a port.
     expect(first.stdout).toContain(join(out, "zoe-o-hara", "zoe-o-hara.html"));

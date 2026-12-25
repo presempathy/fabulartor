@@ -110,6 +110,8 @@ test("a build it cannot put whole into one page is refused, not half packed", ()
   expect(() => oneFile({ clear: built("whole", clear), wild: parts })).toThrow("world-c.js");
   // One page has one style, so two that differ would leave wild mode wearing clear's.
   expect(() => oneFile({ clear: built("plain", clear), wild: built("dressed", "wild()", "", "p { color: blue }") })).toThrow("stylesheets differ");
+  // Put in as it is, so it must not hold its own end.
+  expect(() => oneFile({ clear: built("ended", clear, "", "p::after { content: \"</style>\" }") })).toThrow("stylesheet");
   writeFileSync(join(art, "notes.txt"), "");
   expect(() => artIn(art)).toThrow("notes.txt");
   rmSync(join(art, "notes.txt"));

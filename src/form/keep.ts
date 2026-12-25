@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Copyright 2026 Andrew Briscoe and the fabulartor contributors
 
-// The draft, kept in this browser as it changes, so closing the page loses nothing. The pictures
-// are kept one by one, beside a note of their order, their marks and the answers.
+// The draft, kept in this browser as it changes, so the page can be closed and come back to for
+// as long as the browser keeps it. The pictures are kept one by one, beside a note of their
+// order, their marks and the answers.
 import { BLANK, FIELDS, type Draft, type Picture } from "./plan";
 
 const VERSION = 1;
