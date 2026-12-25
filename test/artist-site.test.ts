@@ -131,7 +131,11 @@ test.skipIf(!canBuild)(
       expect(readdirSync(out)).toEqual([]);
     } finally {
       // Whatever went wrong above, nothing it started runs on.
-      if (child.exitCode === null && child.signalCode === null) process.kill(-child.pid!, "SIGKILL");
+      try {
+        process.kill(-child.pid!, "SIGKILL");
+      } catch {
+        // It has all ended by itself, as it should.
+      }
     }
   },
   60_000,

@@ -18,7 +18,7 @@ const HEADS =
 export const isPicture = (head: Uint8Array): boolean => HEADS.test(String.fromCharCode(...head.subarray(0, 32)));
 
 /** Whether a credit can link to `value`: the page drops one that is not a web address. */
-export const isLink = (value: string): boolean => /^https?:\/\/[^\s/]/i.test(value);
+export const isLink = (value: string): boolean => /^https?:\/\/[^\s/]/i.test(value) && URL.canParse(value);
 
 /** The packet this engine reads, as its artist.json numbers it. */
 const VERSION = 1;
