@@ -193,6 +193,13 @@ written, the last two changed (marked), so each row is now his decision:
    as typed)
 2. "should behave same etc" (quoted as typed), read as: the same as the single-artist site
    already live on this engine.
+3. "no ports grr" (2026-12-23, quoted as typed), on being given a port address to look at a site,
+   and "yes" (2026-12-24), answering the agent's question whether to make `just site` give a page
+   that opens with a double-click instead. Built: the whole site in one page, `KEY.html`
+   (`scripts/one-file.mjs`), beside the folder to put online and in the zip. Each mode is built once
+   more for it, with links that work inside one file, and the engine is not changed. Not taken:
+   making `site/index.html` itself open that way, which would have every visitor's page carry its
+   art as text, a third larger.
 
 Readings by the agent that built it. Andrew confirmed the first on 2026-12-22 (asked whether
 whoever has this repository runs the command and sends the artist the zip: "yes"); the others

@@ -83,9 +83,25 @@ test.skipIf(!canBuild)(
       expect(index.color).toHaveLength(1);
       expect(existsSync(join(page, "art", index.full, `${index.color[0].id}.webp`))).toBe(true);
     }
+    // The same site in one page, to look at with no web address: each mode's link is to the other.
+    const page = readFileSync(join(out, "zoe-o-hara", "zoe-o-hara.html"), "utf8");
+    expect(page).toContain("<title>Zoë O&#39;Hara</title>");
+    const held = (id: string) => JSON.parse(new RegExp(`<script id="${id}" type="application/json">(.*)</script>`).exec(page)![1]);
+    for (const [mode, link] of [["clear", "?wild"], ["wild", "?"]]) {
+      expect(held(mode)).toMatch(new RegExp(`VITE_SITE_MODE:.${mode}\\W`));
+      expect(held(mode)).toContain(`VITE_SITE_OTHER:\`${link}\``);
+      expect(held(mode)).not.toContain(scratch);
+    }
+    const files = (readdirSync(join(site, "art"), { recursive: true }) as string[]).filter((file) => /\.\w+$/.test(file));
+    expect(Object.keys(held("art")).sort()).toEqual(files.map((file) => `./art/${file}`).sort());
+    // Where to look is a file that opens by itself, never an address on a port.
+    expect(first.stdout).toContain(join(out, "zoe-o-hara", "zoe-o-hara.html"));
+    expect(first.stdout).not.toMatch(/127\.0\.0\.1|localhost/);
+
     const listed = spawnSync("zip", ["-sf", join(out, "zoe-o-hara.zip")], { encoding: "utf8" }).stdout;
     expect(listed).toContain("zoe-o-hara/site/wild/index.html");
     expect(listed).toContain("zoe-o-hara/READ ME.txt");
+    expect(listed).toContain("zoe-o-hara/zoe-o-hara.html");
 
     // Again with one more picture: the site is replaced, nothing of the first left.
     spawnSync("magick", ["-seed", "2", "-size", "320x240", "plasma:fractal", join(pictures, "b.png")]);
@@ -143,7 +159,7 @@ test.skipIf(!canBuild)(
 
 /** Every file under `dir` and what it holds, with the name the art build gives its set taken out. */
 function contents(dir: string): Record<string, string> {
-  const plain = (text: string) => text.replace(/set-[a-z0-9]+/g, "set");
+  const plain = (text: string) => text.replace(/(?<=json;base64,)[\w+/=]+/g, atob).replace(/set-[a-z0-9]+/g, "set");
   return Object.fromEntries(
     readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())

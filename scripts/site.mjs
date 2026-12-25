@@ -11,8 +11,9 @@
 //   bun scripts/site.mjs PACKET              a folder with the artist's answers in it, in an
 //                                            artist.json, or a .zip of one; an option beats an answer
 //
-// Writes OUT/KEY/ (site/, the folder to put online, and a note for the artist) and the same as
-// OUT/KEY.zip; OUT is sites/ here unless --out says. A second run for the same key replaces both.
+// Writes OUT/KEY/ (site/, the folder to put online; KEY.html, the same in one page that opens by
+// double-clicking; and a note for the artist) and the same as OUT/KEY.zip; OUT is sites/ here
+// unless --out says. A second run for the same key replaces both.
 //
 // The build happens in a scratch copy of the engine, so this checkout's public/art and .env files
 // are neither used nor touched, and no artist's pictures or settings reach another's site.
@@ -28,6 +29,7 @@ const NOTE = "READ ME.txt";
 for (const name of Object.keys(process.env)) if (name.startsWith("VITE_SITE_")) delete process.env[name];
 const { settings } = await import("./site-plan.mjs");
 const { packet } = await import("./packet.mjs");
+const { oneFile } = await import("./one-file.mjs");
 const { isLink } = await import("../src/packet.ts");
 
 function stop(why, code = 1) {
@@ -95,10 +97,16 @@ mkdirSync(made);
 const bun = (args, env = {}) => execFileSync(process.execPath, args, { cwd: engine, stdio: "inherit", env: { ...process.env, ...env } });
 try {
   bun(["scripts/art.mjs", pictures, "--credit", name, ...(of.link ? ["--credit-url", of.link] : [])]);
-  for (const [mode, other, to] of [["clear", "wild/", site], ["wild", "../", join(site, "wild")]]) {
-    // Under any other NODE_ENV the page is a slower one, with this computer's folders named in it.
-    bun(["--bun", "vite", "build", "--logLevel", "warn", "--emptyOutDir", "--outDir", to], { ...own, NODE_ENV: "production", VITE_SITE_MODE: mode, VITE_SITE_OTHER: other });
-  }
+  // Under any other NODE_ENV the page is a slower one, with this computer's folders named in it.
+  const build = (mode, other, to) => bun(["--bun", "vite", "build", "--logLevel", "warn", "--emptyOutDir", "--outDir", to], { ...own, NODE_ENV: "production", VITE_SITE_MODE: mode, VITE_SITE_OTHER: other });
+  build("clear", "wild/", site);
+  build("wild", "../", join(site, "wild"));
+  // Again for the one page, where the other mode is not in another folder; its art is the site's.
+  rmSync(join(engine, "public"), { recursive: true });
+  const [clear, wild] = ["clear", "wild"].map((mode) => join(work, mode));
+  build("clear", "?wild", clear);
+  build("wild", "?", wild);
+  writeFileSync(join(made, `${key}.html`), oneFile(clear, wild, join(site, "art")));
 } catch (error) {
   // What failed has said why, above.
   stop(`no site was made (${error.message.split("\n")[0]})`);
@@ -109,8 +117,10 @@ writeFileSync(
   join(made, NOTE),
   `${name}: your art, alive
 
-The "site" folder is a whole website made from your pictures. It needs no account, no
-database and no upkeep, and it shows your art and nobody else's.
+To see it now, on a computer: double-click ${key}.html. It needs no internet.
+
+The "site" folder is the same thing as a whole website. It needs no account, no database
+and no upkeep, and it shows your art and nobody else's.
 
 To put it online: upload everything inside "site" to any web host that serves plain
 files. It works at the top of an address or in a folder of one.
@@ -118,8 +128,8 @@ files. It works at the top of an address or in a folder of one.
   /        your pictures, each hung whole, in calm surroundings
   /wild/   the same pictures at their strangest
 
-Opening index.html by double-clicking it does not work: browsers only run a page like
-this from a web address.
+The index.html inside "site" does not open by double-clicking: browsers only run a page
+like that from a web address.
 
 To add or drop pictures, the site is made again from the new folder of pictures.
 
@@ -134,7 +144,6 @@ renameSync(made, folder);
 renameSync(join(work, `${key}.zip`), zip);
 console.log(`
 ${name}: ${folder}
+to look:  ${join(folder, `${key}.html`)} (opens by double-clicking)
 to send:  ${zip}
-the word: ${own.VITE_SITE_WORD ?? "fabulous"} (typed on the page, it writes ${own.VITE_SITE_LETTERS})
-to look:  python3 -m http.server 3330 --bind 127.0.0.1 -d '${join(folder, "site")}'
-          then http://127.0.0.1:3330/ and http://127.0.0.1:3330/wild/`);
+the word: ${own.VITE_SITE_WORD ?? "fabulous"} (typed on the page, it writes ${own.VITE_SITE_LETTERS})`);
