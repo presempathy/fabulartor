@@ -4,7 +4,7 @@
 // One artist's finished site: what it says about itself from a name alone, and a whole run, which
 // needs ImageMagick 7 (`magick`) and `zip`, and is skipped, saying so, without them.
 import { afterAll, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,6 +76,7 @@ test.skipIf(!canBuild)(
       expect(script).toContain(`VITE_SITE_OTHER:\`${link}\``);
       expect(script).toMatch(/VITE_SITE_YOUR_ART:.off\W/);
       expect(script).not.toContain("somebody");
+      expect(script).not.toContain(scratch); // no folder of the computer it was made on
       const index = JSON.parse(readFileSync(join(page, "art", "index.json"), "utf8"));
       expect(index.credit).toEqual({ text: "Zoë O'Hara", url: "https://example.org/" });
       expect(index.color).toHaveLength(1);
@@ -109,4 +110,23 @@ test.skipIf(!canBuild)(
     expect(readdirSync(join(out, "someone"))).toEqual(["kept.txt"]);
   },
   300_000,
+);
+
+test.skipIf(!canBuild)(
+  "a run that is interrupted leaves nothing behind",
+  async () => {
+    const pictures = join(scratch, "slow");
+    mkdirSync(pictures);
+    for (const seed of ["5", "6", "7", "8"]) spawnSync("magick", ["-seed", seed, "-size", "1600x1200", "plasma:fractal", join(pictures, `${seed}.png`)]);
+    const out = join(scratch, "interrupted");
+    // In a group of its own, so the signal reaches what it started as well, as Ctrl-C does.
+    const child = spawn(process.execPath, [join(root, "scripts", "site.mjs"), pictures, "--name", "Zoë", "--out", out], { detached: true, stdio: "ignore" });
+    const ended = new Promise((done) => child.on("exit", done));
+    const building = () => existsSync(out) && readdirSync(out).some((entry) => existsSync(join(out, entry, "engine", "public", "art")));
+    for (const until = Date.now() + 30_000; !building(); await Bun.sleep(20)) if (Date.now() > until) throw new Error("the build never started");
+    process.kill(-child.pid!, "SIGINT");
+    expect(await ended).toBe(1);
+    expect(readdirSync(out)).toEqual([]);
+  },
+  60_000,
 );

@@ -60,6 +60,8 @@ mkdirSync(out, { recursive: true });
 // mistakes a page reached through a linked folder for one outside the site.
 const work = realpathSync(mkdtempSync(join(out, ".building-")));
 process.on("exit", () => rmSync(work, { recursive: true, force: true }));
+// Unheard, these end the run without its "exit", and leave the artist's pictures there.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(1));
 
 const engine = join(work, "engine");
 mkdirSync(engine);
@@ -73,7 +75,8 @@ const bun = (args, env = {}) => execFileSync(process.execPath, args, { cwd: engi
 try {
   bun(["scripts/art.mjs", pictures, "--credit", name, ...(given.values.link ? ["--credit-url", given.values.link] : [])]);
   for (const [mode, other, to] of [["clear", "wild/", site], ["wild", "../", join(site, "wild")]]) {
-    bun(["--bun", "vite", "build", "--logLevel", "warn", "--emptyOutDir", "--outDir", to], { ...own, VITE_SITE_MODE: mode, VITE_SITE_OTHER: other });
+    // Under any other NODE_ENV the page is a slower one, with this computer's folders named in it.
+    bun(["--bun", "vite", "build", "--logLevel", "warn", "--emptyOutDir", "--outDir", to], { ...own, NODE_ENV: "production", VITE_SITE_MODE: mode, VITE_SITE_OTHER: other });
   }
 } catch (error) {
   // What failed has said why, above.
