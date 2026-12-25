@@ -114,6 +114,8 @@ test("answers this engine cannot be sure of are refused, naming the one at fault
     [{ ...least, permission: { ...permission, date: "yesterday" } }, "permission"],
     [[least], "fabulartor"],
     [null, "fabulartor"],
+    [7, "fabulartor"],
+    ["Some Artist", "fabulartor"],
   ] as const) {
     expect(() => answers(given)).toThrow(new RegExp(`^artist\\.json: .*${says}`));
   }
@@ -143,10 +145,12 @@ test("a packet's folder is taken only when all of it is plain files, and its pic
   mkdirSync(join(linked, "ink"));
   symlinkSync(join(good, "ink/002.png"), join(linked, "ink/002.png"));
   expect(() => packet(linked, fresh())).toThrow('"ink/002.png"');
-  // A linked folder too, and one called what a Mac calls its own.
-  const around = folderOf({ "artist.json": artist, "001.png": png });
-  symlinkSync(join(good, "ink"), join(around, "__MACOSX"));
-  expect(() => packet(around, fresh())).toThrow('"__MACOSX"');
+  // A linked folder too, whatever it is called: as a Mac calls its own, or hidden.
+  for (const name of ["__MACOSX", ".hidden"]) {
+    const around = folderOf({ "artist.json": artist, "001.png": png });
+    symlinkSync(join(good, "ink"), join(around, name));
+    expect(() => packet(around, fresh())).toThrow(`"${name}"`);
+  }
 
   expect(() => packet(folderOf({ "artist.json": artist, "ink/001.JPG": "a letter" }), fresh())).toThrow('"ink/001.JPG"');
   expect(() => packet(folderOf({ "artist.json": "{ name:", "001.png": png }), fresh())).toThrow("artist.json");
@@ -182,7 +186,10 @@ test.skipIf(!canUnzip)("a zip gives the same packet however it was zipped", () =
   }
   // A full set zipped in Finder has a second, hidden file for each of its pictures: not counted.
   const full = Array.from({ length: 512 }, (_, i) => [{ name: `p/${i}.png`, data: png }, { name: `__MACOSX/p/._${i}.png`, data: "x" }]).flat();
-  expect(pictures(packet(zipOf([{ name: "p/artist.json", data: artist }, ...full]), fresh()).pictures)).toHaveLength(512);
+  const whole = packet(zipOf([{ name: "p/artist.json", data: artist }, ...full]), fresh()).pictures;
+  expect(pictures(whole)).toHaveLength(512);
+  expect(readdirSync(whole, { recursive: true })).toHaveLength(513);
+  expect(readdirSync(dirname(whole))).toEqual(["p"]);
 });
 
 test.skipIf(!canUnzip)("a zip that is not a safe packet is refused, saying why, with nothing unpacked", () => {
@@ -191,6 +198,7 @@ test.skipIf(!canUnzip)("a zip that is not a safe packet is refused, saying why, 
   const outside = fresh();
   for (const [why, entries] of [
     ['"001.png"', [first, { name: "001.png", data: "/etc/hosts", mode: 0o120777 }]],
+    ...["__MACOSX/._001.png", ".hidden"].map((name) => [`"${name}"`, [first, picture, { name, data: "/etc/hosts", mode: 0o120777 }]]),
     // A link to a folder, then a file put through it.
     ['"d"', [first, { name: "d", data: outside, mode: 0o120777 }, { name: "d/001.png", data: png, mode: 0o100644 }]],
     ["password", [first, { ...picture, locked: true }]],

@@ -35,8 +35,9 @@ function isDay(value: unknown): boolean {
 /**
  * What the artist answered, as `settings()` takes it (scripts/site-plan.mjs), from what their
  * artist.json holds; one left blank is left out. Throws, naming the answer, when one is missing,
- * unknown or of the wrong kind, or when the artist did not say the art may be shown. Whether the
- * page can use an answer is for `settings()`, and `isLink`, to say.
+ * unknown or of the wrong kind, or when no words of permission, or no day, came with them: what the
+ * words say is for whoever runs the command to read. Whether the page can use an answer is for
+ * `settings()`, and `isLink`, to say.
  */
 export function answers(given: unknown): Answers {
   const wrong = (why: string) => new Error(`artist.json: ${why}`);

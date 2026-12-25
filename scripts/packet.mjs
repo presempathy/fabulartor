@@ -19,7 +19,7 @@ const notPlain = (name) => new Error(`${JSON.stringify(name)} is a link or somet
 /**
  * The folder of pictures at `path` and what their artist answered: nothing, for a folder with no
  * artist.json, which is no packet and is used as it is. A .zip is unpacked inside `scratch`, a
- * folder of the caller's. Throws, saying what to do, on a packet that is not safe to use or that
+ * folder of the caller's, who removes it, also when the packet is refused. Throws, saying what to do, on a packet that is not safe to use or that
  * unpacks to more than `most` bytes.
  */
 export function packet(path, scratch, most = BYTES) {
@@ -39,20 +39,20 @@ function read(file) {
   }
 }
 
-/** Throws unless all in `dir` is plain files and folders, few and small enough, and its pictures are pictures. Names starting with a dot are passed over, as the art build passes them over. */
+/** Throws unless all in `dir` is plain files and folders, few and small enough, and its pictures are pictures. A plain one whose name starts with a dot is passed over, as the art build passes it over. */
 function look(dir, most) {
   let files = 0;
   let bytes = 0;
   const into = (folder) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      if (entry.name.startsWith(".")) continue;
       const file = join(folder, entry.name);
       const name = relative(dir, file);
+      if (!entry.isDirectory() && !entry.isFile()) throw notPlain(name);
+      if (entry.name.startsWith(".")) continue;
       if (entry.isDirectory()) {
         into(file);
         continue;
       }
-      if (!entry.isFile()) throw notPlain(name);
       if (++files > FILES) throw tooMany();
       bytes += statSync(file).size;
       if (bytes > most) throw tooBig();
@@ -98,10 +98,9 @@ function unpack(file, scratch, most) {
   const names = [];
   for (const [, kind, sort, name] of entries) {
     if (astray(name)) throw new Error(`${JSON.stringify(name)} is a name that leads out of the packet, or may: ask for it to be zipped again`);
-    if (excepted(name)) continue;
     if (/[lbcps]/.test(kind)) throw notPlain(name);
     if (/[BT]/.test(sort)) throw new Error("it has a password: ask for one without");
-    if (!name.endsWith("/")) names.push(name);
+    if (!excepted(name) && !name.endsWith("/")) names.push(name);
   }
   if (names.length > FILES) throw tooMany();
   // Read through once and counted, since the sizes in a zip's list are whatever its maker wrote there.
@@ -121,7 +120,7 @@ function unpack(file, scratch, most) {
   if (came !== names.length) {
     const as = (name) => name.normalize("NFC").toLowerCase();
     const twice = names.find((name, at) => names.findIndex((other) => as(other) === as(name)) < at);
-    throw new Error(`${came} files came out of the ${names.length} in it${twice ? `, since ${JSON.stringify(twice)} is there twice, or as good as` : ""}: ask for each to have a name of its own`);
+    throw new Error(`${came} files came out of the ${names.length} in it${twice ? `, since ${JSON.stringify(twice)} is there twice, or as good as: ask for each to have a name of its own` : ": ask for it to be zipped again"}`);
   }
   // Zipped again by hand, a packet is often in a folder of its own.
   const top = readdirSync(to, { withFileTypes: true });

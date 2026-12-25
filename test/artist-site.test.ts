@@ -123,11 +123,16 @@ test.skipIf(!canBuild)(
     // In a group of its own, so the signal reaches what it started as well, as Ctrl-C does.
     const child = spawn(process.execPath, [join(root, "scripts", "site.mjs"), pictures, "--name", "Zoë", "--out", out], { detached: true, stdio: "ignore" });
     const ended = new Promise((done) => child.on("exit", done));
-    const building = () => existsSync(out) && readdirSync(out).some((entry) => existsSync(join(out, entry, "engine", "public", "art")));
-    for (const until = Date.now() + 30_000; !building(); await Bun.sleep(20)) if (Date.now() > until) throw new Error("the build never started");
-    process.kill(-child.pid!, "SIGINT");
-    expect(await ended).toBe(1);
-    expect(readdirSync(out)).toEqual([]);
+    try {
+      const building = () => existsSync(out) && readdirSync(out).some((entry) => existsSync(join(out, entry, "engine", "public", "art")));
+      for (const until = Date.now() + 30_000; !building(); await Bun.sleep(20)) if (Date.now() > until) throw new Error("the build never started");
+      process.kill(-child.pid!, "SIGINT");
+      expect(await ended).toBe(1);
+      expect(readdirSync(out)).toEqual([]);
+    } finally {
+      // Whatever went wrong above, nothing it started runs on.
+      if (child.exitCode === null && child.signalCode === null) process.kill(-child.pid!, "SIGKILL");
+    }
   },
   60_000,
 );
