@@ -99,11 +99,12 @@ just site ~/pictures/some-artist --name "Some Artist" --link https://example.com
 
 One folder of pictures and a name become a whole site that shows that artist's art and no
 other: [clear mode](#two-modes) at its root, wild mode in `wild/`, each linking to the other.
-It writes two things under `sites/` (git ignores it; `--out DIR` puts them elsewhere):
+It writes these under `sites/` (git ignores it; `--out DIR` puts them elsewhere):
 
 | Output | What it is |
 |---|---|
-| `sites/some-artist/` | `site/`, the folder to put on any static host, with a `READ ME.txt` for the artist that says how, and the engine's licence. |
+| `sites/some-artist/some-artist.html` | The whole site in one page, both modes and the art, to look at by double-clicking it: no server and no internet. |
+| `sites/some-artist/` | That page, and `site/`, the folder to put on any static host, with a `READ ME.txt` for the artist that says how, and the engine's licence. |
 | `sites/some-artist.zip` | The same, to send to them. |
 
 The folder is read as `just art` reads it ([above](#building-the-sites-art)), an `ink/` folder
@@ -321,6 +322,7 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 | `local.ts` | What the machine building a site adds (`~/.config/fabulartor/KEY/config.toml`). |
 | `scripts/art.mjs` | The art build. |
 | `scripts/site.mjs`, `scripts/site-plan.mjs` | One artist's finished site, and what their name alone settles about it. |
+| `scripts/one-file.mjs` | That site as one page that opens by double-clicking. |
 | `scripts/packet.mjs`, `src/packet.ts` | Reading an artist's packet, and the rules for what it may hold. |
 | `docs/brief.md` | What was asked for, and the decisions taken. |
 
@@ -343,8 +345,8 @@ shown, is kept in the browser's storage, and is never sent anywhere.
   page keeps, the word it knows, the art it falls back to and the built page), how bright a frame
   may get with whiteouts and without, the machine's own file, and the folder build (which
   pictures become which pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
-  for want of it), one artist's finished site (what a name gives, and a whole build, which needs
-  `zip` too), and the mode: which worlds there are, how each mode carries itself, the
+  for want of it), one artist's finished site (what a name gives, its one page as a browser reads it, and a
+  whole build, which needs `zip` too), and the mode: which worlds there are, how each mode carries itself, the
   look's arithmetic, and the autopilot run against a made-up clock and a made-up glass, with
   where the glass reads a colour and which answers it keeps. The
   look's picture, the calmer glass over its piece and the melt between worlds have no automated

@@ -41,7 +41,8 @@ dev: install
 art *args: install
 	@mise exec -- bun scripts/art.mjs "$@"
 
-# One artist's finished site from a folder of their pictures, as a folder and a .zip to send them
+# One artist's finished site from a folder of their pictures, as a page that opens by
+# double-clicking, a folder to put online, and a .zip of both to send them
 # (needs ImageMagick 7 and zip). PACKET is such a folder with the artist's answers in an artist.json,
 # or a .zip of one (needs unzip):
 #   just site PACKET

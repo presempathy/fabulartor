@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright 2026 Andrew Briscoe and the fabulartor contributors
+
+// A site as one page that opens by double-clicking (scripts/one-file.mjs), read as a browser
+// reads it: what its scripts hold, and what the one that runs then does.
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { oneFile, start } from "../scripts/one-file.mjs";
+
+const scratch = mkdtempSync(join(tmpdir(), "fabulartor-one-file-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+/** A folder such as `vite build` writes, holding `script`. */
+function built(name: string, script: string, more = ""): string {
+  const dir = join(scratch, name);
+  mkdirSync(join(dir, "assets"), { recursive: true });
+  writeFileSync(join(dir, "assets", "index-a.js"), script);
+  writeFileSync(join(dir, "assets", "index-b.css"), "p { color: red }");
+  writeFileSync(
+    join(dir, "index.html"),
+    `<!doctype html><html><head><title>Zoë</title>
+<script type="module" crossorigin src="./assets/index-a.js"></script>
+<link rel="stylesheet" crossorigin href="./assets/index-b.css">${more}
+</head><body><div id="root"></div></body></html>`,
+  );
+  return dir;
+}
+
+// Text that would end a script early, or hide the rest of the page, if it were put in as it is.
+const clear = 'const a = "</script><!--<script>", b = "北斎 $& $1";';
+const picture = Buffer.from([0x52, 0x49, 0x46, 0x46, 0x00, 0xff, 0x80]);
+const art = join(scratch, "art");
+mkdirSync(join(art, "set-1", "full"), { recursive: true });
+writeFileSync(join(art, "index.json"), '{ "credit": "Zoë" }');
+writeFileSync(join(art, "set-1", "full", "p.webp"), picture);
+
+const page = oneFile(built("clear", clear), built("wild", "wild()"), art);
+
+/** The page's scripts as a browser finds them, and every file it would ask for. */
+async function parsed(html: string) {
+  const scripts: { id: string | null; type: string | null; text: string }[] = [];
+  const files: string[] = [];
+  const at = (element: { getAttribute(name: string): string | null }) => files.push(...["src", "href"].flatMap((name) => element.getAttribute(name) ?? []));
+  await new HTMLRewriter()
+    .on("*", { element: at })
+    .on("script", {
+      element: (element) => void scripts.push({ id: element.getAttribute("id"), type: element.getAttribute("type"), text: "" }),
+      text: ({ text }) => void (scripts.at(-1)!.text += text),
+    })
+    .transform(new Response(html))
+    .text();
+  return { scripts, files };
+}
+
+/** Starts the page at an address ending in `search`, as its one plain script does: what that adds to it, and its fetch. */
+async function opened(search: string) {
+  const { scripts } = await parsed(page);
+  const added: { type?: string; textContent?: string }[] = [];
+  const asked: unknown[] = [];
+  const window = { location: { search }, fetch: (what: string, how?: unknown) => (what.startsWith("data:") ? fetch(what) : (asked.push([what, how]), Promise.resolve("the web"))) };
+  const document = {
+    getElementById: (id: string) => ({ textContent: scripts.find((script) => script.id === id)!.text }),
+    createElement: () => ({}),
+    body: { append: (element: object) => added.push(element) },
+  };
+  expect(scripts.filter((script) => script.type === null).map((script) => script.text)).toEqual([`(${start})(window, document);`]);
+  start(window, document);
+  return { added, asked, window };
+}
+
+test("the page needs no other file, and keeps the head of the site's own", async () => {
+  const { files } = await parsed(page);
+  expect(files).toEqual([]);
+  expect(page).toContain("<title>Zoë</title>");
+  expect(page).toContain("<style>p { color: red }</style>");
+  // What it says while it loads is read before the art, which is long.
+  expect(page.indexOf('<div id="root">')).toBeLessThan(page.indexOf("<script"));
+});
+
+test("it opens in clear mode, and in wild mode at ?wild, running each script as it was built", async () => {
+  expect((await opened("")).added).toEqual([{ type: "module", textContent: clear }]);
+  expect((await opened("?wild")).added).toEqual([{ type: "module", textContent: "wild()" }]);
+});
+
+test("the art the page asks for is the art inside it, and anything else is asked for as before", async () => {
+  const { window, asked } = await opened("");
+  const index = (await window.fetch("./art/index.json", {})) as Response;
+  // What src/art.ts wants of an index before it reads it.
+  expect([index.ok, index.headers.get("content-type")?.includes("json"), await index.json()]).toEqual([true, true, { credit: "Zoë" }]);
+  const full = (await window.fetch("./art/set-1/full/p.webp")) as Response;
+  expect([full.headers.get("content-type"), Buffer.from(await full.arrayBuffer())]).toEqual(["image/webp", picture]);
+  for (const what of ["https://example.org/", "constructor"]) await window.fetch(what, 7);
+  expect(asked).toEqual([["https://example.org/", 7], ["constructor", 7]]);
+});
+
+test("a build it cannot put whole into one page is refused, not half packed", () => {
+  const wild = built("wild-too", "wild()");
+  // A second file a build might come to ask for.
+  expect(() => oneFile(built("more", clear, '<link rel="modulepreload" href="./assets/more.js">'), wild, art)).toThrow("assets/more.js");
+  const noScript = built("bare", clear);
+  writeFileSync(join(noScript, "index.html"), "<!doctype html><body></body>");
+  expect(() => oneFile(noScript, wild, art)).toThrow("one script and one stylesheet");
+  // A script in two parts names the second only inside itself.
+  const parts = built("parts", clear);
+  writeFileSync(join(parts, "assets", "world-c.js"), "");
+  expect(() => oneFile(parts, wild, art)).toThrow("world-c.js");
+  writeFileSync(join(art, "notes.txt"), "");
+  expect(() => oneFile(built("clear-too", clear), wild, art)).toThrow("notes.txt");
+  rmSync(join(art, "notes.txt"));
+});
