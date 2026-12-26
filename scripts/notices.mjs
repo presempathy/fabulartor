@@ -49,8 +49,8 @@ export const notices = {
     handler(_, bundle) {
       const list = bundle["licenses.json"];
       if (!list) throw new Error("Vite wrote no licenses.json, its list of the libraries in the page (build.license)");
-      delete bundle["licenses.json"];
       this.emitFile({ type: "asset", fileName: "licenses.txt", source: listed(JSON.parse(list.source)) });
+      delete bundle["licenses.json"];
     },
   },
 };

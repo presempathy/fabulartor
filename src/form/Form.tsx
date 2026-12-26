@@ -170,8 +170,8 @@ export function Form() {
   const [keeping, setKeeping] = useState<Keeping>("asking");
   /** The draft last kept. */
   const [written, setWritten] = useState<Draft | null>(null);
-  /** Whether the page has been cleared: a kept draft that is read after that is not to come back. */
-  const cleared = useRef(false);
+  /** The reading of the kept draft, for when the page is cleared before it is done. */
+  const opening = useRef<ReturnType<typeof reopen> | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   /** How many changes and saves there have been, so a file still being packed knows it is out of date. */
   const changes = useRef(0);
@@ -200,7 +200,10 @@ export function Form() {
         setKeeping("no");
       },
     );
-  useEffect(() => reopen(readDraft(), setKeeping, (found) => !cleared.current && setDraft((now) => together(found, now))), []);
+  useEffect(() => {
+    opening.current = reopen(readDraft(), setKeeping, (found) => setDraft((now) => together(found, now)));
+    return opening.current.cancel;
+  }, []);
 
   useEffect(() => {
     if (keeping !== "yes") return;
@@ -315,8 +318,10 @@ export function Form() {
     setAgain(false);
     change(() => BLANK);
     setSaving("");
-    cleared.current = true;
-    // At once, not after a pause: they may close the page straight after clearing it.
+    opening.current?.forget();
+    // At once, not after a pause: they may close the page straight after clearing it. While the kept
+    // draft is still being read it may be a later version's, which is not to be written over: then
+    // it is cleared once that is known not to be so, and closing the page before brings it back.
     if (keeping === "yes") write(BLANK);
     window.scrollTo(0, 0);
   }

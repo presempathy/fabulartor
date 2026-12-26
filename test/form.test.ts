@@ -183,11 +183,12 @@ test("the page says it is looking for a kept draft only while it is, and says wh
   const warned = spyOn(console, "warn").mockImplementation(() => {});
   try {
     const looking = { top: "Looking for what you left here before…" };
-    /** What the page says, and the draft it has, as time goes by. */
+    /** What the page says, and the draft it has, as time goes by. `act` is what is done to the waiting before that. */
     const opening = (read: Promise<Draft | "later" | null>) => {
       const page: { says: (typeof SAYS)["yes"]; draft?: Draft } = { says: SAYS.asking };
-      reopen(read, (keeping) => (page.says = SAYS[keeping]), (draft) => (page.draft = draft));
-      return async (ms: number) => {
+      const waiting = reopen(read, (keeping) => (page.says = SAYS[keeping]), (draft) => (page.draft = draft));
+      return async (ms: number, act?: "forget" | "cancel") => {
+        if (act) waiting[act]();
         jest.advanceTimersByTime(ms);
         for (let turn = 0; turn < 9; turn++) await Promise.resolve();
         return page;
@@ -195,6 +196,7 @@ test("the page says it is looking for a kept draft only while it is, and says wh
     };
 
     let answer = (_: Draft | "later" | null) => {};
+    let refuse = (_: Error) => {};
     const kept = { ...BLANK, agreed: true };
     const slow = opening(new Promise((done) => (answer = done)));
     expect(await slow(999)).toEqual({ says: {} });
@@ -203,6 +205,22 @@ test("the page says it is looking for a kept draft only while it is, and says wh
     answer(kept);
     expect(await slow(0)).toEqual({ says: {}, draft: kept });
     expect(await slow(60_000)).toEqual({ says: {}, draft: kept });
+
+    // Cleared while it was looked for: what is found does not come back, and what is done next is kept.
+    const cleared = opening(new Promise((done) => (answer = done)));
+    expect(await cleared(1000)).toEqual({ says: looking });
+    expect(await cleared(1000, "forget")).toEqual({ says: looking });
+    answer(kept);
+    expect(await cleared(0)).toEqual({ says: {} });
+
+    // With the page gone, whatever comes is dropped: a draft, or the browser's refusal.
+    for (const last of [() => answer(kept), () => refuse(new Error("no"))]) {
+      const gone = opening(new Promise((done, fail) => ([answer, refuse] = [done, fail])));
+      expect(await gone(1000)).toEqual({ says: looking });
+      await gone(0, "cancel");
+      last();
+      expect(await gone(60_000)).toEqual({ says: looking });
+    }
 
     // One that comes at once is never looked for, and nor is there anything to say of having none.
     const quick = opening(Promise.resolve(kept));

@@ -70,20 +70,35 @@ export const SAYS: Record<Keeping, { top?: string; foot?: string }> = {
 /** Says, for whoever looks into it, why the draft is not kept: the reason is the browser's own, and no help to an artist. */
 export const whyNot = (error: Error) => console.warn(`the draft is not kept: ${error.message}`);
 
-/** Waits for `read`, the draft that was kept, telling how it stands as that changes and giving `onFound` the draft if there is one. Returns what stops the waiting. */
-export function reopen(read: Promise<Draft | "later" | null>, tell: (keeping: Keeping) => void, onFound: (draft: Draft) => void): () => void {
+/**
+ * Waits for `read`, the draft that was kept, telling how it stands as that changes and giving
+ * `onFound` the draft if there is one. `forget` is for a page that was cleared meanwhile: the draft
+ * is not given after it. `cancel` is for one that has gone: nothing is given or told after it.
+ */
+export function reopen(read: Promise<Draft | "later" | null>, tell: (keeping: Keeping) => void, onFound: (draft: Draft) => void): { forget: () => void; cancel: () => void } {
+  let [wanted, gone] = [true, false];
   const { done, cancel } = patiently(read, "the browser's store did not answer", () => tell("slow"));
   done.then(
     (found) => {
-      if (found && found !== "later") onFound(found);
+      if (gone) return;
+      if (wanted && found && found !== "later") onFound(found);
       tell(found === "later" ? "later" : "yes");
     },
     (error: Error) => {
+      if (gone) return;
       whyNot(error);
       tell("no");
     },
   );
-  return cancel;
+  return {
+    forget: () => {
+      wanted = false;
+    },
+    cancel: () => {
+      gone = true;
+      cancel();
+    },
+  };
 }
 
 const NOTE = "note";
