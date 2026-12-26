@@ -5,6 +5,7 @@
 // builds with ImageMagick, made here with a canvas. Used for pictures a visitor adds, which
 // never leave the device (they are kept in this browser's IndexedDB until forgotten), and for
 // the pictures generate.ts makes when the site has no art of its own.
+import { type Corners, flatSize, flatten } from "./flatten";
 import { SITE } from "./site";
 
 export type Piece = { id: string; a: number; p: string[]; m: string };
@@ -35,7 +36,8 @@ export type Picture = Blob | HTMLCanvasElement;
 const TILE = 256;
 const GRID = 8;
 const VOL = { size: 128, depth: 64 };
-const FULL = 1400;
+/** The longest side a piece is shown at. */
+export const FULL = 1400;
 const FULL_INK = 1200;
 /** Most pieces a visitor can add at once: the tiles alone take a quarter of a megabyte each. */
 export const MAX_YOURS = 128;
@@ -274,12 +276,40 @@ async function bitmap(src: Picture): Promise<ImageBitmap | null> {
   return bmp;
 }
 
-/** The picture as a small copy, at most `max` pixels a side, for a page that only lists it; null when this browser cannot show it. */
-export async function small(src: Blob, max: number): Promise<Blob | null> {
+/** What `corners` cut from the picture, flat, at most `max` pixels a side (never enlarged). */
+function cut(src: Drawable, corners: Corners, max: number): HTMLCanvasElement {
+  const whole = flatSize(corners, src.width, src.height);
+  const k = Math.min(1, max / Math.max(...whole));
+  // Only the part they are in is drawn, and no larger than what comes of it: a photo can be many times that.
+  const [left, top] = [0, 1].map((n) => Math.min(...corners.map((at) => at[n])));
+  const [wide, tall] = [0, 1].map((n) => Math.max(...corners.map((at) => at[n])) - [left, top][n]);
+  const [from, ctx] = canvas(src.width * wide * k, src.height * tall * k);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, src.width * left, src.height * top, src.width * wide, src.height * tall, 0, 0, from.width, from.height);
+  const inside = corners.map(([x, y]) => [(x - left) / wide, (y - top) / tall]) as unknown as Corners;
+  const [to, on] = canvas(whole[0] * k, whole[1] * k);
+  const made = flatten(ctx.getImageData(0, 0, from.width, from.height), inside, [to.width, to.height]);
+  on.putImageData(new ImageData(made.data as Uint8ClampedArray<ArrayBuffer>, made.width, made.height), 0, 0);
+  return to;
+}
+
+/** The picture, or what `corners` cut from it, as a small copy at most `max` pixels a side, for a page that only lists it; null when this browser cannot show it. */
+export async function small(src: Blob, max: number, corners?: Corners): Promise<Blob | null> {
   const bmp = await bitmap(src);
   if (!bmp) return null;
   try {
-    return await encode(fit(bmp, max), 0.8);
+    return await encode(corners ? cut(bmp, corners, max) : fit(bmp, max), 0.8);
+  } finally {
+    bmp.close();
+  }
+}
+
+/** The picture to work on, at most `max` pixels a side, with the size it really is; null when this browser cannot show it. */
+export async function opened(src: Blob, max: number): Promise<{ canvas: HTMLCanvasElement; width: number; height: number } | null> {
+  const bmp = await bitmap(src);
+  if (!bmp) return null;
+  try {
+    return { canvas: fit(bmp, max), width: bmp.width, height: bmp.height };
   } finally {
     bmp.close();
   }

@@ -6,13 +6,14 @@
 // reading them needs `unzip`, and those tests are skipped, saying so, without it.
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { pictures } from "../scripts/art-plan.mjs";
-import { packet } from "../scripts/packet.mjs";
+import { cropped, packet } from "../scripts/packet.mjs";
 import { settings } from "../scripts/site-plan.mjs";
+import { type Corners, WHOLE } from "../src/flatten.ts";
 import { answers, pictureKind } from "../src/packet.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "fabulartor-packet-"));
@@ -133,13 +134,13 @@ test("a folder with no artist.json is nobody's packet: used as it is, links and 
   const kept = folderOf({ "real.png": png });
   const dir = folderOf({ "notes.jpg": "not a picture, and not this one's business" });
   symlinkSync(join(kept, "real.png"), join(dir, "001.png"));
-  expect(packet(dir, fresh())).toEqual({ pictures: dir, answers: {} });
+  expect(packet(dir, fresh())).toEqual({ pictures: dir, answers: {}, corners: new Map() });
   expect(pictures(dir)).toEqual(["001.png", "notes.jpg"]);
 });
 
 test("a packet's folder is taken only when all of it is plain files, and its pictures are pictures", () => {
   const good = folderOf({ "artist.json": artist, "001.heic": head("heic"), "ink/002.png": png, "notes.txt": "hung low", ".DS_Store": "x" });
-  expect(packet(good, fresh())).toEqual({ pictures: good, answers: { name: "Some Artist" } });
+  expect(packet(good, fresh())).toEqual({ pictures: good, answers: { name: "Some Artist" }, corners: new Map() });
 
   const linked = folderOf({ "artist.json": artist, "001.png": png });
   mkdirSync(join(linked, "ink"));
@@ -250,4 +251,78 @@ test("an option beats the packet's answer, and what is left of the packet is hel
   expect(complaint(dir, "--tagline", `${long}t`)).toStartWith("--tagline:");
   // One the page would drop without a word, for all that it starts as an address does.
   expect(complaint(dir, "--tagline", "paper, alive", "--link", "https://exam ple.org/")).toStartWith("--link:");
+});
+
+const four = [[0.12, 0.08], [0.91, 0.11], [0.89, 0.94], [0.1, 0.9]];
+const withCorners = (corners: unknown) => JSON.stringify({ ...least, corners });
+
+test("the corners of a picture come with the packet, and are no answer for the page", () => {
+  const dir = folderOf({ "artist.json": withCorners({ "001.png": four, "ink/002.png": four }), "001.png": png, "ink/002.png": png, "003.png": png });
+  const read = packet(dir, fresh());
+  expect(read.answers).toEqual({ name: "Some Artist" });
+  expect([...read.corners]).toEqual([["001.png", four], ["ink/002.png", four]]);
+});
+
+test("corners nothing can be cut by are refused, naming the picture", () => {
+  const refused = (corners: unknown, files: Record<string, Uint8Array> = { "001.png": png }) => () => packet(folderOf({ "artist.json": withCorners(corners), ...files }), fresh());
+  const [a, b, c, d] = four;
+  expect(refused({ "002.png": four })).toThrow('artist.json: "corners" has "002.png", and there is no such picture');
+  // Nor one that is not used: the art build passes over what is hidden, and what is no picture.
+  for (const name of [".001.png", "001.txt", "artist.json"]) expect(refused({ [name]: four }, { ".001.png": png, "001.txt": png })).toThrow("there is no such picture");
+  for (const bad of [[a, b, c], [a, c, b, d], [a, b, c, [0.1, 1.2]], "all", null]) expect(refused({ "001.png": bad })).toThrow('artist.json: "corners": "001.png" needs four pairs of numbers from 0 to 1');
+  for (const none of [[four], "001.png", null, 7]) expect(refused(none)).toThrow('artist.json: "corners" has to hold');
+});
+
+const canCrop = !!Bun.which("magick");
+if (!canCrop) console.warn("no magick: cropping a packet's pictures is not tested");
+const magick = (...args: string[]) => {
+  const { status, stdout, stderr } = spawnSync("magick", args, { encoding: "utf8" });
+  expect([args, status, stderr]).toEqual([args, 0, ""]);
+  return stdout.trim();
+};
+/** The colour of `file` at (x, y), as parts of ten each of red, green and blue. */
+const tenths = (file: string, x: number, y: number) => magick(file, "-auto-orient", "-format", `%[fx:round(10*p{${x},${y}}.r)] %[fx:round(10*p{${x},${y}}.g)] %[fx:round(10*p{${x},${y}}.b)]`, "info:");
+
+/** A name ImageMagick would read as something else, a picture's number and a sum. */
+const ODD = "ink/50%d %[fx:1] [0].png";
+test.skipIf(!canCrop)("a picture with corners is cropped to them, under its own name, and any other is left as it is", () => {
+  const dir = folderOf({ "ink/003.png": png });
+  // A phone's photo on its side: the file is 300 by 200 and says it is to be turned to stand 200 by 300, red at the top.
+  const [photo, plain, odd] = ["001.jpg", "002.png", ODD].map((name) => join(dir, name));
+  magick("-size", "200x300", "gradient:red-blue", "-rotate", "-90", "-quality", "95", `jpg:${photo}`);
+  const laid = readFileSync(photo);
+  const note = Buffer.from("Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0", "latin1");
+  writeFileSync(photo, Buffer.concat([laid.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, note.length + 2]), note, laid.subarray(2)]));
+  magick("-size", "200x300", "plasma:fractal", plain);
+  magick("-size", "200x200", "xc:lime", `png:${join(dir, "ink", ".made")}`);
+  writeFileSync(odd, readFileSync(join(dir, "ink", ".made")));
+  expect(magick(photo, "-auto-orient", "-format", "%w %h", "info:")).toBe("200 300");
+  const top: Corners = [[0.1, 0], [0.9, 0], [0.9, 0.5], [0.1, 0.5]];
+  const scratch = fresh();
+  const to = cropped({ pictures: dir, corners: new Map([["001.jpg", top], [ODD, WHOLE]]) }, scratch);
+
+  expect(pictures(to)).toEqual(pictures(dir));
+  expect(readdirSync(to, { recursive: true }).filter((name) => /(^|\/)\./.test(String(name)))).toEqual([]);
+  expect(readFileSync(join(to, "002.png"))).toEqual(readFileSync(plain));
+  expect(readFileSync(join(to, "ink/003.png"))).toEqual(Buffer.from(png));
+  // The same half the artist saw, and nothing in it says to turn it again.
+  const made = join(to, "001.jpg");
+  expect(magick(made, "-auto-orient", "-format", "%w %h", "info:")).toBe("160 150");
+  expect([tenths(made, 80, 5), tenths(made, 80, 145)]).toEqual([tenths(photo, 100, 5), tenths(photo, 100, 145)]);
+  expect(tenths(made, 80, 5)).not.toBe(tenths(made, 80, 145));
+  const square = readFileSync(join(to, ODD));
+  expect([square.readUInt32BE(16), square.readUInt32BE(20)]).toEqual([200, 200]);
+  // With no corners there is nothing to do, and nothing is done.
+  expect(cropped({ pictures: dir, corners: new Map() }, scratch)).toBe(dir);
+  expect(readdirSync(scratch)).toHaveLength(1);
+});
+
+test.skipIf(!canCrop)("a crop too small for a piece, or of a file that will not open, is refused by the picture's name, and a very large one is made smaller", () => {
+  const dir = folderOf({ "torn.png": png });
+  magick("-size", "1000x500", "xc:teal", join(dir, "a.png"));
+  const crop = (name: string, corners: Corners) => () => cropped({ pictures: dir, corners: new Map([[name, corners]]) }, fresh());
+  expect(crop("a.png", [[0, 0], [1, 0], [1, 0.12], [0, 0.12]])).toThrow('artist.json: "corners": "a.png": the piece would be 1000 by 60 pixels, and one has to be at least 64 on a side');
+  expect(crop("torn.png", WHOLE)).toThrow('artist.json: "corners": "torn.png": ImageMagick could not crop it');
+  magick("-size", "4200x300", "xc:teal", join(dir, "wide.png"));
+  expect(magick(join(crop("wide.png", WHOLE)(), "wide.png"), "-format", "%w %h", "info:")).toBe("2800 200");
 });

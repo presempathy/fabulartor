@@ -4,7 +4,7 @@
 // The engine showing the artist's own pictures, as a page to put in a frame. The engine comes
 // inside the form's own page (scripts/form.mjs), and the art is handed to it from here, so
 // nothing is asked of a server and nothing is kept.
-import { type Made, make } from "../ingest";
+import { FULL, type Made, make, small } from "../ingest";
 import type { Picture } from "./plan";
 
 /** The engine's page, when the form was built with one (`just form`). */
@@ -41,6 +41,11 @@ export function pageWith(page: string, { index, files }: Made, credit: Credit): 
 
 /** A page of the engine showing these pictures, as `pageWith` gives it. */
 export async function moving(pictures: { color: Picture[]; ink: Picture[] }, credit: Credit, onStep: (done: number, total: number) => void): Promise<{ page: string; release: () => void }> {
-  const blobs = (list: Picture[]) => list.map((picture) => picture.file);
-  return pageWith(engine() ?? "", await make(blobs(pictures.color), blobs(pictures.ink), onStep), credit);
+  // Cropped one at a time, since a phone's photo is large once it is opened.
+  const blobs = async (list: Picture[]) => {
+    const out: Blob[] = [];
+    for (const { file, corners } of list) out.push((corners && (await small(file, FULL, corners))) || file);
+    return out;
+  };
+  return pageWith(engine() ?? "", await make(await blobs(pictures.color), await blobs(pictures.ink), onStep), credit);
 }

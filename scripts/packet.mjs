@@ -5,9 +5,11 @@
 // a .zip of one. A packet comes from somebody else, so all of it is looked at before ImageMagick
 // opens any of it.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
-import { extname, join, relative } from "node:path";
-import { answers, pictureKind, PICTURES } from "../src/packet.ts";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { dirname, extname, join, relative } from "node:path";
+import { flatSize, LEAST, WHOLE } from "../src/flatten.ts";
+import { answers, cornersIn, pictureKind, PICTURES } from "../src/packet.ts";
+import { pictures as listed } from "./art-plan.mjs";
 
 const ANSWERS = "artist.json";
 const FILES = 600; // a full set is 512 pictures
@@ -17,18 +19,68 @@ const tooBig = () => new Error("it is too big once unpacked: ask for fewer pictu
 const notPlain = (name) => new Error(`${JSON.stringify(name)} is a link or something else that is no plain file: the picture itself has to be there`);
 
 /**
- * The folder of pictures at `path` and what their artist answered: nothing, for a folder with no
- * artist.json, which is no packet and is used as it is. A .zip is unpacked inside `scratch`, a
+ * The folder of pictures at `path`, what their artist answered, and the corners they gave for some:
+ * nothing of either, for a folder with no artist.json, which is no packet and is used as it is. A
+ * .zip is unpacked inside `scratch`, a
  * folder of the caller's, who removes it, also when the packet is refused. Throws, saying what to do, on a packet that is not safe to use or that
  * unpacks to more than `most` bytes.
  */
 export function packet(path, scratch, most = BYTES) {
   const isFolder = statSync(path).isDirectory();
   // Not existsSync, which says no to a link that leads nowhere.
-  if (isFolder && !lstatSync(join(path, ANSWERS), { throwIfNoEntry: false })) return { pictures: path, answers: {} };
+  if (isFolder && !lstatSync(join(path, ANSWERS), { throwIfNoEntry: false })) return { pictures: path, answers: {}, corners: new Map() };
   const pictures = isFolder ? path : unpack(path, scratch, most);
   look(pictures, most);
-  return { pictures, answers: answers(read(join(pictures, ANSWERS))) };
+  const given = read(join(pictures, ANSWERS));
+  const corners = cornersIn(given);
+  const there = new Set(listed(pictures));
+  for (const name of corners.keys()) if (!there.has(name)) throw new Error(`${ANSWERS}: "corners" has ${JSON.stringify(name)}, and there is no such picture`);
+  return { pictures, answers: answers(given), corners };
+}
+
+/** The longest side of a cropped piece, in pixels: twice what a site holds of one (scripts/art.mjs). */
+const MOST = 2800;
+
+/** Writes the piece that `corners` cut from the picture `from`, flat, to `to`, a new file, as a PNG. Throws on one too small for a piece, or that ImageMagick cannot make. */
+export function flat(from, to, corners) {
+  const magick = (...args) => {
+    const { status, stdout, stderr, error } = run("magick", ...args);
+    if (status !== 0) throw new Error(`ImageMagick could not crop it (${JSON.stringify(stderr?.split("\n")[0] || error?.message || `exit ${status}`)})`);
+    return stdout;
+  };
+  // Its first frame, the right way up, as the form showed it.
+  const picture = [`${from}[0]`, "-auto-orient"];
+  const [width, height] = magick(...picture, "-format", "%w %h", "info:").split(" ").map(Number);
+  const whole = flatSize(corners, width, height);
+  if (Math.min(...whole) < LEAST) throw new Error(`the piece would be ${whole.join(" by ")} pixels, and one has to be at least ${LEAST} on a side`);
+  const size = whole.map((side) => Math.max(1, Math.round(side * Math.min(1, MOST / Math.max(...whole)))));
+  const pairs = corners.map(([x, y], at) => `${x * width},${y * height} ${WHOLE[at][0] * size[0]},${WHOLE[at][1] * size[1]}`);
+  magick(...picture, "-virtual-pixel", "edge", "-set", "option:distort:viewport", `${size.join("x")}+0+0`, "-distort", "Perspective", pairs.join("  "), "+repage", `png:${to}`);
+}
+
+/**
+ * The folder `just art` is given for what `packet` returned: that of the pictures, or, when some
+ * have corners, one in `scratch` with those cropped and the rest as they are. Each keeps its name,
+ * whatever kind it then is, so that it is the same piece. Throws, naming the picture.
+ */
+export function cropped({ pictures, corners }, scratch) {
+  if (!corners.size) return pictures;
+  const to = mkdtempSync(join(scratch, "cropped-"));
+  // By plain names, there and back: ImageMagick has its own reading of a "%" in one.
+  const [whole, part] = [join(to, ".whole"), join(to, ".part")];
+  for (const name of listed(pictures)) {
+    mkdirSync(dirname(join(to, name)), { recursive: true });
+    symlinkSync(join(pictures, name), corners.has(name) ? whole : join(to, name));
+    if (!corners.has(name)) continue;
+    try {
+      flat(whole, part, corners.get(name));
+    } catch (error) {
+      throw new Error(`${ANSWERS}: "corners": ${JSON.stringify(name)}: ${error.message}`);
+    }
+    rmSync(whole);
+    renameSync(part, join(to, name));
+  }
+  return to;
 }
 
 function read(file) {
