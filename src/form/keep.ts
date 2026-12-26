@@ -72,19 +72,26 @@ export const whyNot = (error: Error) => console.warn(`the draft is not kept: ${e
 
 /**
  * Waits for `read`, the draft that was kept, telling how it stands as that changes and giving
- * `onFound` the draft if there is one. `forget` is for a page that was cleared meanwhile: the draft
- * is not given after it. `cancel` is for one that has gone: nothing is given or told after it.
+ * `onFound` the draft if there is one. `forget` is for a page that was cleared: a draft that comes
+ * after it is not given, and is not said to be looked for. `cancel` is for one that has gone:
+ * nothing is given or told after it.
  */
 export function reopen(read: Promise<Draft | "later" | null>, tell: (keeping: Keeping) => void, onFound: (draft: Draft) => void): { forget: () => void; cancel: () => void } {
-  let [wanted, gone] = [true, false];
-  const { done, cancel } = patiently(read, "the browser's store did not answer", () => tell("slow"));
+  let [wanted, slow, gone] = [true, false, false];
+  const { done, cancel } = patiently(read, "the browser's store did not answer", () => {
+    if (!wanted) return;
+    slow = true;
+    tell("slow");
+  });
   done.then(
     (found) => {
+      slow = false;
       if (gone) return;
       if (wanted && found && found !== "later") onFound(found);
       tell(found === "later" ? "later" : "yes");
     },
     (error: Error) => {
+      slow = false;
       if (gone) return;
       whyNot(error);
       tell("no");
@@ -93,6 +100,7 @@ export function reopen(read: Promise<Draft | "later" | null>, tell: (keeping: Ke
   return {
     forget: () => {
       wanted = false;
+      if (slow) tell("asking");
     },
     cancel: () => {
       gone = true;

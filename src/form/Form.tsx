@@ -7,8 +7,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { deadline } from "../deadline";
 import { small } from "../ingest";
 import { pictureKind } from "../packet";
+import { Crop } from "./Crop";
 import { draft as readDraft, keep, type Keeping, patiently, reopen, SAYS, together, whyNot } from "./keep";
-import { asLink, BLANK, type Draft, type Fault, faults, type Field, fromName, kept, needsKey, packetOf, PERMISSION, type Picture, type Place, sample, size, unseen } from "./plan";
+import { asLink, BLANK, type Draft, type Fault, faults, type Field, fromName, kept, lookOf, needsKey, packetOf, PERMISSION, type Picture, type Place, sample, size, unseen } from "./plan";
 import { canMove, moving } from "./preview";
 import { zipOf } from "./zip";
 
@@ -45,8 +46,8 @@ function TextField(props: { at: Field; label: string; hint?: string; value: stri
   );
 }
 
-/** One picture on the wall: a small copy of it (`thumb`; empty when this browser cannot show it) and its two marks. */
-function Tile({ picture, number, thumb, onMark }: { picture: Picture; number: number; thumb?: string; onMark: (mark: Partial<Picture>) => void }) {
+/** One picture on the wall: a small copy of it (`thumb`; empty when this browser cannot show it), which opens it to be cropped, and its two marks. */
+function Tile({ picture, number, thumb, onMark, onCrop }: { picture: Picture; number: number; thumb?: string; onMark: (mark: Partial<Picture>) => void; onCrop: () => void }) {
   const mark = (key: "ink" | "out", label: string): ReactNode => (
     <label className="mark-box">
       <input type="checkbox" checked={picture[key]} onChange={(event) => onMark({ [key]: event.target.checked })} aria-label={`Picture ${number}, ${picture.name}: ${label}`} />
@@ -56,7 +57,14 @@ function Tile({ picture, number, thumb, onMark }: { picture: Picture; number: nu
   return (
     <li className={picture.out ? "tile out" : "tile"}>
       <div className="hung">
-        {thumb ? <img src={thumb} alt={`Picture ${number}, ${picture.name}`} /> : <p>{thumb === undefined ? "…" : unseen(picture)}</p>}
+        {thumb ? (
+          <button type="button" id={`crop-${picture.id}`} onClick={onCrop} aria-label={`Picture ${number}, ${picture.name}: ${picture.corners ? "cropped, crop it again" : "crop"}`}>
+            <img src={thumb} alt="" />
+            <span>{picture.corners ? "Cropped" : "Crop"}</span>
+          </button>
+        ) : (
+          <p>{thumb === undefined ? "…" : unseen(picture)}</p>
+        )}
         {picture.out && <strong>Left out</strong>}
       </div>
       {mark("ink", "Line drawing")}
@@ -65,8 +73,8 @@ function Tile({ picture, number, thumb, onMark }: { picture: Picture; number: nu
   );
 }
 
-/** The engine, showing the first of their pictures, made again once they have been still for a moment. `onFrame` is given the window it runs in. */
-function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<string, string>; onFrame: (frame: Window) => () => void }) {
+/** The engine, showing the first of their pictures, made again once they have been still for a moment, and not while they are `busy` with one. `onFrame` is given the window it runs in. */
+function Moving({ draft, thumbs, busy, onFrame }: { draft: Draft; thumbs: Record<string, string>; busy: boolean; onFrame: (frame: Window) => () => void }) {
   const [able] = useState(canMove);
   const [asked, setAsked] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [page, setPage] = useState("");
@@ -77,15 +85,17 @@ function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<strin
   const unlisten = useRef(() => {});
   const now = useRef(draft);
   now.current = draft;
+  /** Which pictures the page shows, as `which` has them. */
+  const mixed = useRef("");
 
-  const settled = draft.pictures.every(({ id }) => thumbs[id] !== undefined);
-  const shown = sample(draft, (id) => !!thumbs[id]);
+  const settled = draft.pictures.every((picture) => thumbs[lookOf(picture)] !== undefined);
+  const shown = sample(draft, (picture) => !!thumbs[lookOf(picture)]);
   const count = shown.color.length + shown.ink.length;
-  const which = [...shown.color.map(({ id }) => id), "|", ...shown.ink.map(({ id }) => id)].join();
-  const ready = able && asked && settled && shown.color.length > 0;
+  const which = [...shown.color.map(lookOf), "|", ...shown.ink.map(lookOf)].join();
+  const ready = able && asked && settled && !busy && shown.color.length > 0;
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || which === mixed.current) return;
     let gone = false;
     const timer = window.setTimeout(() => {
       // One at a time: two sets being made at once is more than a phone has room for.
@@ -93,7 +103,7 @@ function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<strin
         if (gone) return;
         const { name, link } = now.current.said;
         try {
-          const making = moving(sample(now.current, (id) => !!thumbs[id]), name.trim() ? { text: name.trim(), url: asLink(link) } : undefined, (done, total) => !gone && setSays(`Mixing paint: ${Math.round((100 * done) / total)}%`));
+          const making = moving(sample(now.current, (picture) => !!thumbs[lookOf(picture)]), name.trim() ? { text: name.trim(), url: asLink(link) } : undefined, (done, total) => !gone && setSays(`Mixing paint: ${Math.round((100 * done) / total)}%`));
           // Long enough for a slow phone. One that is done after that is let go, not shown.
           const made = await deadline(making, 300_000, "it took too long").done.catch((error: Error) => {
             making.then((late) => late.release(), () => {});
@@ -102,6 +112,7 @@ function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<strin
           if (gone) return made.release();
           release.current();
           release.current = made.release;
+          mixed.current = which;
           setPage(made.page);
           setSays("");
         } catch (error) {
@@ -113,18 +124,20 @@ function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<strin
       gone = true;
       window.clearTimeout(timer);
     };
-    // The pictures by name, not the draft: typing a name does not start it again.
+    // The pictures by how they look, not the draft: typing a name does not start it again.
   }, [ready, which]);
 
-  // With nothing left to show, the last ones are let go.
   const none = !shown.color.length;
+  // With nothing left to show, the last ones are let go; not while a new small copy is being made of one that was cropped.
+  const over = none && settled;
   useEffect(() => {
-    if (!none) return;
+    if (!over) return;
     release.current();
     release.current = () => {};
+    mixed.current = "";
     setPage("");
     setSays("");
-  }, [none]);
+  }, [over]);
 
   const all = kept(draft).length;
   return (
@@ -140,7 +153,7 @@ function Moving({ draft, thumbs, onFrame }: { draft: Draft; thumbs: Record<strin
           Start it moving
         </button>
       )}
-      {page && !none && <iframe title="Your pictures, moving" srcDoc={page} onLoad={(event) => {
+      {page && !over && <iframe title="Your pictures, moving" srcDoc={page} onLoad={(event) => {
         unlisten.current();
         unlisten.current = onFrame(event.currentTarget.contentWindow!);
       }} />}
@@ -157,14 +170,19 @@ const packing = (says: string) => says.startsWith("Packing");
 
 export function Form() {
   const [draft, setDraft] = useState<Draft>(BLANK);
-  /** By picture: an address for its small copy, or "" when none could be made here. Not there until it has been tried. */
+  /** By how a picture looks (`lookOf`): an address for its small copy, or "" when none could be made here. Not there until it has been tried. */
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  /** The last small copy of each picture, by its id, to show until the one of how it looks now is made. */
+  const last = useRef<Record<string, string>>({});
+  for (const picture of draft.pictures) last.current[picture.id] = thumbs[lookOf(picture)] || last.current[picture.id] || thumbs[lookOf(picture)];
   const [turned, setTurned] = useState("");
   const [tried, setTried] = useState(false);
   const [linkLeft, setLinkLeft] = useState(false);
   const [open, setOpen] = useState(false);
   const [over, setOver] = useState(false);
   const [again, setAgain] = useState(false);
+  /** The picture being cropped, by its id. */
+  const [cropping, setCropping] = useState<string | null>(null);
   const [saving, setSaving] = useState("");
   const [saved, setSaved] = useState<Saved | null>(null);
   const [keeping, setKeeping] = useState<Keeping>("asking");
@@ -211,19 +229,20 @@ export function Form() {
     return () => window.clearTimeout(timer);
   }, [draft, keeping]);
 
-  // Small copies are made one at a time, since a phone's photo is large once it is opened.
-  const next = draft.pictures.find(({ id }) => thumbs[id] === undefined);
+  // Small copies are made one at a time, since a phone's photo is large once it is opened, and none while one is open to be cropped.
+  const next = cropping === null ? draft.pictures.find((picture) => thumbs[lookOf(picture)] === undefined) : undefined;
+  const nextLook = next && lookOf(next);
   useEffect(() => {
-    if (!next) return;
+    if (!next || !nextLook) return;
     let gone = false;
     // One that never opens must not hold up those after it.
-    deadline(small(next.file, 360), 60_000, "the picture did not open")
-      .done.catch(() => null)
-      .then((copy) => !gone && setThumbs((now) => ({ ...now, [next.id]: copy ? URL.createObjectURL(copy) : "" })));
+    const opening = deadline(small(next.file, 360, next.corners), 60_000, "the picture did not open");
+    opening.done.catch(() => null).then((copy) => !gone && setThumbs((now) => ({ ...now, [nextLook]: copy ? URL.createObjectURL(copy) : "" })));
     return () => {
       gone = true;
+      opening.cancel();
     };
-  }, [next?.id]);
+  }, [nextLook]);
 
   const add = useCallback(
     async (files: File[]) => {
@@ -282,7 +301,12 @@ export function Form() {
   const from = fromName(name);
   const pictures = kept(draft);
   const drawings = pictures.filter((picture) => picture.ink).length;
+  const crop = draft.pictures.findIndex(({ id }) => id === cropping);
+  /** The one after it that can be opened too. */
+  const after = draft.pictures.slice(crop + 1).find((picture) => !picture.out && thumbs[lookOf(picture)] !== "");
   const count = [`${pictures.length - drawings} picture${pictures.length - drawings === 1 ? "" : "s"}`, drawings && `${drawings} line drawing${drawings === 1 ? "" : "s"}`, draft.pictures.length > pictures.length && `${draft.pictures.length - pictures.length} left out`].filter(Boolean).join(", ");
+
+  const mark = (id: string, mark: Partial<Picture>) => change((now) => ({ ...now, pictures: now.pictures.map((other) => (other.id === id ? { ...other, ...mark } : other)) }));
 
   async function save() {
     setTried(true);
@@ -313,6 +337,7 @@ export function Form() {
   function startAgain() {
     Object.values(thumbs).forEach((url) => url && URL.revokeObjectURL(url));
     setThumbs({});
+    last.current = {};
     setTried(false);
     setLinkLeft(false);
     setAgain(false);
@@ -359,18 +384,18 @@ export function Form() {
         {draft.pictures.length > 0 && (
           <>
             <p role="status">{count}</p>
-            <p>Tick <b>Line drawing</b> for ink or pencil on paper. Leave out anything with people in it who have not said yes.</p>
+            <p>Tick <b>Line drawing</b> for ink or pencil on paper. Leave out anything with people in it who have not said yes. If a photo shows more than the work, press it to crop it.</p>
             <ul className="wall">
               {draft.pictures.map((picture, at) => (
-                <Tile key={picture.id} picture={picture} number={at + 1} thumb={thumbs[picture.id]} onMark={(mark) => change((now) => ({ ...now, pictures: now.pictures.map((other) => (other.id === picture.id ? { ...other, ...mark } : other)) }))} />
+                <Tile key={picture.id} picture={picture} number={at + 1} thumb={last.current[picture.id]} onMark={(is) => mark(picture.id, is)} onCrop={() => setCropping(picture.id)} />
               ))}
             </ul>
-            <p>Photos go in as they are. If your phone notes where a photo was taken, that is in the file you send. It is not in the site.</p>
+            <p>Photos go in as they are, with whatever you crop away. If your phone notes where a photo was taken, that is in the file you send too. Neither is in the site.</p>
           </>
         )}
       </section>
 
-      <Moving draft={draft} thumbs={thumbs} onFrame={listen} />
+      <Moving draft={draft} thumbs={thumbs} busy={cropping !== null} onFrame={listen} />
 
       <section aria-labelledby="you">
         <h2 id="you">You</h2>
@@ -423,6 +448,20 @@ export function Form() {
           </p>
         )}
       </section>
+
+      {crop >= 0 && (
+        <Crop
+          key={cropping}
+          picture={draft.pictures[crop]}
+          number={crop + 1}
+          onCorners={(corners) => mark(draft.pictures[crop].id, { corners })}
+          onNext={after && (() => setCropping(after.id))}
+          onClose={() => {
+            setCropping(null);
+            document.getElementById(`crop-${cropping}`)?.focus();
+          }}
+        />
+      )}
 
       <footer>
         {/* Not said aloud, since it changes at every pause in typing. */}

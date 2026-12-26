@@ -137,6 +137,7 @@ button:disabled {
 .hung {
   position: relative;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   aspect-ratio: 1;
   padding: 0.7rem;
@@ -164,8 +165,181 @@ button:disabled {
   font-size: 0.85rem;
   font-weight: 600;
 }
+.hung button {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.hung span {
+  position: absolute;
+  inset: auto 0.45rem 0.45rem auto;
+  padding: 0.1rem 0.7rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--night);
+  font-size: 0.8rem;
+}
+.hung button:hover span {
+  border-color: var(--ink);
+}
 .out img {
   opacity: 0.25;
+}
+.out .hung span {
+  display: none;
+}
+
+.crop {
+  width: min(66rem, 100% - 1rem);
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--night);
+  color: var(--ink);
+}
+.crop::backdrop {
+  background: #000c;
+}
+.crop > .row,
+.crop .main {
+  margin-top: 0;
+}
+/* A phone has no such keys. */
+@media (hover: none) and (pointer: coarse) {
+  .keys {
+    display: none;
+  }
+}
+/* Room for half a handle all round the picture. */
+.bench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 15rem);
+  gap: 2.6rem;
+  align-items: start;
+  padding: 2rem 1.5rem;
+}
+.stage {
+  position: relative;
+  justify-self: center;
+  width: fit-content;
+  line-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stage > canvas {
+  max-width: 100%;
+  max-height: 54dvh;
+}
+.stage svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.around {
+  fill: #07060ba6;
+}
+.edge {
+  fill: none;
+  stroke: var(--sun);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+button.corner {
+  position: absolute;
+  width: 2.75rem;
+  margin: -1.375rem 0 0 -1.375rem;
+  padding: 0;
+  border: 3px solid var(--sun);
+  background: #07060b55;
+  cursor: grab;
+  touch-action: none;
+}
+button.corner:active {
+  cursor: grabbing;
+}
+/* The corner itself, in the middle of its handle. */
+button.corner::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--sun);
+}
+/* What is under the finger, out of its way. */
+.spot {
+  position: absolute;
+  z-index: 1;
+  top: 0.5rem;
+  left: 0.5rem;
+  width: 8.25rem;
+  height: 8.25rem;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--wall);
+  pointer-events: none;
+}
+.spot.right {
+  left: auto;
+  right: 0.5rem;
+}
+.spot canvas {
+  width: 100%;
+  height: 100%;
+}
+.spot::before,
+.spot::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 1px) 35%;
+  background: var(--sun);
+}
+.spot::after {
+  inset: 35% calc(50% - 1px);
+}
+.crop figure {
+  margin: 0;
+  text-align: center;
+}
+.crop figure canvas {
+  max-width: 100%;
+  max-height: 40dvh;
+}
+.crop figcaption {
+  color: var(--quiet);
+  font-size: 0.88rem;
+}
+.heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 42rem) {
+  .bench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+  .stage > canvas {
+    max-height: 46dvh;
+  }
+  .crop figure canvas {
+    max-height: 22dvh;
+  }
+  .spot {
+    width: 6.5rem;
+    height: 6.5rem;
+  }
 }
 
 .mark-box,

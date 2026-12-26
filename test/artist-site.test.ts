@@ -228,6 +228,13 @@ test.skipIf(!canUnpack)(
     expect(Object.keys(site).length).toBeGreaterThan(10);
     expect(site).toEqual(contents(join(byHand, "zoe-o-hara")));
 
+    // With corners, the piece is what they cut from the picture, and it is still the same piece.
+    const piece = (out: string) => JSON.parse(readFileSync(join(out, "zoe-o-hara", "site", "art", "index.json"), "utf8")).color[0];
+    writeFileSync(join(given, "artist.json"), JSON.stringify({ ...answers, corners: { "001.png": [[0.25, 0], [0.75, 0], [0.75, 1], [0.25, 1]] } }));
+    const trimmed = join(scratch, "trimmed");
+    expect(run([given, "--out", trimmed]).status).toBe(0);
+    expect([piece(fromPacket).a, piece(trimmed).a, piece(trimmed).id]).toEqual([1.3333, 0.6667, piece(fromPacket).id]);
+
     // One that is refused leaves the last site as it was, and nothing of its own.
     writeFileSync(join(given, "001.png"), "a letter");
     const refused = run([given, "--out", fromPacket]);

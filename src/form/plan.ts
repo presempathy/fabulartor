@@ -6,13 +6,14 @@
 // shows. The rules are the build's own (packet.ts, site-plan.mjs), so nothing accepted here is
 // refused later; the words are the form's.
 import { settings } from "../../scripts/site-plan.mjs";
+import { type Corners, flatSize, isCorners, LEAST } from "../flatten";
 import { isLink, MAX } from "../packet";
 
 /** What an artist agrees to with one tick; it goes into their packet as it stands here. */
 export const PERMISSION = "This is my own work, and I am happy for a website made from these pictures to show it.";
 
-/** One picture they added. `kind` is what the file holds (`pictureKind`), whatever it was called. */
-export type Picture = { id: string; file: Blob; name: string; kind: string; ink: boolean; out: boolean };
+/** One picture they added. `kind` is what the file holds (`pictureKind`), whatever it was called; `corners` are the work's in it, when it is to be cropped. */
+export type Picture = { id: string; file: Blob; name: string; kind: string; ink: boolean; out: boolean; corners?: Corners };
 export const FIELDS = ["name", "key", "link", "tagline", "description", "word"] as const;
 export type Field = (typeof FIELDS)[number];
 /** Everything they have given so far; a field is empty until they fill it in. */
@@ -28,6 +29,16 @@ const MOST = 2 * 2 ** 30;
 
 export const size = (bytes: number): string => (bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
 export const kept = (draft: Draft): Picture[] => draft.pictures.filter((picture) => !picture.out);
+
+/** A name for how a picture looks: another once it is cropped another way. */
+export const lookOf = ({ id, corners }: Picture): string => (corners ? `${id} ${corners.join(" ")}` : id);
+
+/** `corners` with the one at `which` moved to (x, y), or as they were when nothing could be cut by that from a picture of this size. */
+export function cropTo(corners: Corners, which: number, [x, y]: readonly [number, number], { width, height }: { width: number; height: number }): Corners {
+  const tidy = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1e4) / 1e4;
+  const next = corners.map((at, n) => (n === which ? [tidy(x), tidy(y)] : at)) as unknown as Corners;
+  return isCorners(next) && Math.min(...flatSize(next, width, height)) >= LEAST ? next : corners;
+}
 
 /** What is filled in, as `settings()` takes it. A key they typed for an earlier name is not used for one that needs none. */
 function given(draft: Draft): { name: string } & Partial<Record<Field, string>> {
@@ -103,12 +114,14 @@ export function packetOf(draft: Draft, today: Date): { name: string; files: { pa
   const two = (n: number) => String(n).padStart(2, "0");
   // The day where they are, which is the day they would say it was.
   const date = `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())}`;
-  const answers = { fabulartor: 1, ...said, ...(link && { link: asLink(link) }), permission: { words: PERMISSION, date } };
+  const pictures = kept(draft).map(({ file, ink, kind, corners }, at) => ({ path: `${ink ? "ink/" : ""}${String(at + 1).padStart(3, "0")}.${kind}`, body: file, corners }));
+  const corners = Object.fromEntries(pictures.flatMap((picture) => (picture.corners ? [[picture.path, picture.corners]] : [])));
+  const answers = { fabulartor: 1, ...said, ...(link && { link: asLink(link) }), ...(Object.keys(corners).length && { corners }), permission: { words: PERMISSION, date } };
   return {
     name: `${settings(said).VITE_SITE_KEY}.zip`,
     files: [
       { path: "artist.json", body: new Blob([JSON.stringify(answers, null, 2), "\n"]) },
-      ...kept(draft).map(({ file, ink, kind }, at) => ({ path: `${ink ? "ink/" : ""}${String(at + 1).padStart(3, "0")}.${kind}`, body: file })),
+      ...pictures.map(({ path, body }) => ({ path, body })),
     ],
   };
 }
@@ -119,15 +132,15 @@ const SOME = ["heic", "heif", "tif"];
 /** What is said in place of a picture that has no small copy here. */
 export const unseen = ({ name, kind }: Picture): string =>
   SOME.includes(kind)
-    ? `${name}: this browser cannot show this one. It will still be used. To see it here, open this page in Safari.`
+    ? `${name}: this browser cannot show this one. It will still be used. To see it or crop it, open this page in Safari.`
     : `${name}: this one could not be shown here. It may be damaged, or very large. Look at it before you send it, or leave it out.`;
 
 /** The most pictures the preview shows: a phone has less room than a site's visitor. */
 const SAMPLE = 24;
 
 /** The pictures the preview shows, of those this browser can (`canShow`): the first of each kind, drawings at most a third. */
-export function sample(draft: Draft, canShow: (id: string) => boolean): { color: Picture[]; ink: Picture[] } {
-  const able = kept(draft).filter((picture) => canShow(picture.id));
+export function sample(draft: Draft, canShow: (picture: Picture) => boolean): { color: Picture[]; ink: Picture[] } {
+  const able = kept(draft).filter(canShow);
   const ink = able.filter((picture) => picture.ink).slice(0, SAMPLE / 3);
   return { color: able.filter((picture) => !picture.ink).slice(0, SAMPLE - ink.length), ink };
 }

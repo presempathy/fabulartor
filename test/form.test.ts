@@ -11,8 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packet } from "../scripts/packet.mjs";
 import { settings } from "../scripts/site-plan.mjs";
+import { WHOLE } from "../src/flatten";
 import { draftOf, noteOf, patiently, reopen, SAYS, together } from "../src/form/keep";
-import { asLink, BLANK, type Draft, faults, fromName, needsKey, packetOf, PERMISSION, sample, unseen } from "../src/form/plan";
+import { asLink, BLANK, cropTo, type Draft, faults, fromName, lookOf, needsKey, packetOf, PERMISSION, sample, unseen } from "../src/form/plan";
 import { pageWith, withArt } from "../src/form/preview";
 import { zipOf } from "../src/form/zip";
 import type { Made } from "../src/ingest";
@@ -95,7 +96,8 @@ const canUnzip = !!Bun.which("unzip");
 if (!canUnzip) console.warn("no unzip: the packet the form saves is not read back");
 
 test.skipIf(!canUnzip)("the packet it saves is one just site takes, with the same answers and the pictures as marked", async () => {
-  const pictures = [...some(1), ...some(1, { ink: true }, 1), ...some(1, { out: true }, 2), ...some(1, { kind: "heic" }, 3)];
+  const four = [[0.1, 0.05], [0.9, 0], [1, 0.9], [0, 1]] as const;
+  const pictures = [...some(1), ...some(1, { ink: true, corners: four }, 1), ...some(1, { out: true, corners: four }, 2), ...some(1, { kind: "heic" }, 3)];
   // The day by the artist's own clock: tests run at UTC, where the two would be the same.
   const today = { getFullYear: () => 2026, getMonth: () => 0, getDate: () => 5 } as Date;
   const made = packetOf(draft({ name: " Zoë O'Hara ", link: "example.com/a", word: "paper", tagline: " " }, pictures), today);
@@ -110,11 +112,40 @@ test.skipIf(!canUnzip)("the packet it saves is one just site takes, with the sam
   const read = packet(zip, into);
   const answers = { name: "Zoë O'Hara", link: "https://example.com/a", word: "paper" };
   expect(read.answers).toEqual(answers);
+  // Under the name the picture has in the packet; those of one left out are not in it.
+  expect([...read.corners]).toEqual([["ink/002.png", four]]);
   // Numbered in the order shown; nothing the pictures were called is in it, nor one left out.
   expect((readdirSync(read.pictures, { recursive: true }) as string[]).sort()).toEqual(["001.png", "003.heic", "artist.json", "ink", "ink/002.png"]);
   expect(readFileSync(join(read.pictures, "ink/002.png"))).toEqual(Buffer.concat([png, Buffer.from("1")]));
   // Only what they filled in is written down.
-  expect(JSON.parse(readFileSync(join(read.pictures, "artist.json"), "utf8"))).toEqual({ fabulartor: 1, ...answers, permission: { words: PERMISSION, date: "2026-01-05" } });
+  expect(JSON.parse(readFileSync(join(read.pictures, "artist.json"), "utf8"))).toEqual({ fabulartor: 1, ...answers, corners: { "ink/002.png": four }, permission: { words: PERMISSION, date: "2026-01-05" } });
+  const plain = packetOf(draft({ name: "Zoë" }), today).files.find(({ path }) => path === "artist.json")!;
+  expect(Object.keys(JSON.parse(await plain.body.text()))).toEqual(["fabulartor", "name", "permission"]);
+});
+
+test("a corner stays where it was rather than go where nothing could be cut", () => {
+  const size = { width: 1000, height: 500 };
+  const at = (x: number, y: number) => cropTo(WHOLE, 0, [x, y], size);
+  expect(at(0.1, 0.2)).toEqual([[0.1, 0.2], [1, 0], [1, 1], [0, 1]]);
+  // Off the picture's edge is its edge, and a place is written down no finer than it can be seen.
+  expect(at(-0.3, 1 / 3)).toEqual([[0, 0.3333], [1, 0], [1, 1], [0, 1]]);
+  // Past the line between its neighbours the shape would fold in; on another corner there is none.
+  expect(at(0.6, 0.6)).toEqual(WHOLE);
+  expect(at(1, 0)).toEqual(WHOLE);
+  // 64 pixels of the picture is the least on a side, so how far a corner goes is by the picture's size: 0.13 of 500 will do, and of 400 will not.
+  const strip = [[0, 0], [1, 0], [1, 0.2], [0, 0.2]] as const;
+  expect(cropTo(cropTo(strip, 3, [0, 0.13], size), 2, [1, 0.13], size)).toEqual([[0, 0], [1, 0], [1, 0.13], [0, 0.13]]);
+  expect(cropTo([[0, 0], [1, 0], [1, 0.13], [0, 0.2]], 3, [0, 0.12], { width: 1000, height: 400 })).toEqual([[0, 0], [1, 0], [1, 0.13], [0, 0.2]]);
+});
+
+test("a picture cropped again looks another way, and one put back as it was does not", () => {
+  const [picture] = some(1);
+  const corners = [[0.1, 0], [1, 0], [1, 1], [0, 1]] as const;
+  expect(lookOf({ ...picture, corners })).not.toBe(lookOf(picture));
+  expect(lookOf({ ...picture, corners })).toBe(lookOf({ ...picture, ink: true, corners: [...corners] }));
+  expect(lookOf({ ...picture, corners })).not.toBe(lookOf({ ...picture, id: "p9", corners }));
+  expect(lookOf({ ...picture, corners })).not.toBe(lookOf({ ...picture, corners: [[0.2, 0], [1, 0], [1, 1], [0, 1]] }));
+  expect(lookOf({ ...picture, corners: undefined })).toBe(lookOf(picture));
 });
 
 test("a picture whose reading fails part way stops the packet, rather than going in short", async () => {
@@ -130,7 +161,7 @@ test("a picture that stops being read part way is given up on, so that saving ca
 });
 
 test("a draft written down and read back is the same, but for a picture that has gone", () => {
-  const before = draft({ name: "Zoë", tagline: " as typed " }, [...some(2), ...some(1, { ink: true, out: true }, 2)]);
+  const before = draft({ name: "Zoë", tagline: " as typed " }, [...some(1), ...some(1, { corners: [[0.1, 0], [1, 0], [1, 1], [0, 1]] }, 1), ...some(1, { ink: true, out: true }, 2)]);
   // As a browser's store gives it back: a copy, with the pictures kept beside it.
   const note = JSON.parse(JSON.stringify(noteOf(before)));
   const file = (id: string) => before.pictures.find((picture) => picture.id === id)?.file;
@@ -209,9 +240,18 @@ test("the page says it is looking for a kept draft only while it is, and says wh
     // Cleared while it was looked for: what is found does not come back, and what is done next is kept.
     const cleared = opening(new Promise((done) => (answer = done)));
     expect(await cleared(1000)).toEqual({ says: looking });
-    expect(await cleared(1000, "forget")).toEqual({ says: looking });
+    expect(await cleared(0, "forget")).toEqual({ says: {} });
+    expect(await cleared(5000)).toEqual({ says: {} });
     answer(kept);
+    // It is heard all the same that the browser keeps drafts, or what they do next would not be kept.
+    expect((await cleared(0)).says).toBe(SAYS.yes);
     expect(await cleared(0)).toEqual({ says: {} });
+    // Nor is it said to be looked for when it was cleared before that.
+    const early = opening(new Promise(() => {}));
+    expect(await early(500, "forget")).toEqual({ says: {} });
+    expect(await early(5000)).toEqual({ says: {} });
+    await early(0, "cancel");
+    expect(await early(60_000)).toEqual({ says: {} });
 
     // With the page gone, whatever comes is dropped: a draft, or the browser's refusal.
     for (const last of [() => answer(kept), () => refuse(new Error("no"))]) {
@@ -228,12 +268,19 @@ test("the page says it is looking for a kept draft only while it is, and says wh
     expect(await opening(Promise.resolve(null))(0)).toEqual({ says: {} });
     // A later version's is let be, and said.
     const newer = "A newer version of this page left work on this device. It is still there, untouched, and what you do now is not kept.";
-    expect(await opening(Promise.resolve("later"))(0)).toEqual({ says: { foot: newer } });
+    const later = opening(new Promise((done) => (answer = done)));
+    await later(1000);
+    answer("later");
+    expect(await later(0)).toEqual({ says: { foot: newer } });
+    // Clearing the page after that changes nothing of it.
+    expect(await later(0, "forget")).toEqual({ says: { foot: newer } });
     expect(warned).not.toHaveBeenCalled();
 
     const never = opening(new Promise(() => {}));
     expect(await never(59_999)).toEqual({ says: looking });
-    expect(await never(1)).toEqual({ says: { foot: "This browser is not keeping your work: finish before you close the page." } });
+    const none = { says: { foot: "This browser is not keeping your work: finish before you close the page." } };
+    expect(await never(1)).toEqual(none);
+    expect(await never(0, "forget")).toEqual(none);
     expect(warned.mock.calls).toEqual([["the draft is not kept: the browser's store did not answer"]]);
   } finally {
     warned.mockRestore();
@@ -247,14 +294,14 @@ test("a picture with no small copy is said to need another browser only when it 
   const says = (kind: string) => unseen({ ...some(1)[0], name: "IMG_1", kind });
   const [few, most] = [kinds(["....ftypheic", "....ftypmif1", "....ftypmsf1", "II*\0", "MM\0*"]), kinds(["....ftypavif", "\xff\xd8\xff", "\x89PNG\r\n\x1a\n", "GIF89a", "RIFF....WEBP"])];
   expect([...few, ...most]).toEqual(["heic", "heif", "heif", "tif", "tif", "avif", "jpg", "png", "gif", "webp"]);
-  for (const kind of few) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this browser cannot show this one. It will still be used. To see it here, open this page in Safari."]);
+  for (const kind of few) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this browser cannot show this one. It will still be used. To see it or crop it, open this page in Safari."]);
   for (const kind of most) expect([kind, says(kind)]).toEqual([kind, "IMG_1: this one could not be shown here. It may be damaged, or very large. Look at it before you send it, or leave it out."]);
 });
 
 test("the preview shows the first pictures this browser can, with room for drawings", () => {
   const ids = (list: { id: string }[]) => list.map(({ id }) => id);
   const many = draft({}, [...some(1, { out: true }), ...some(30, {}, 1), ...some(20, { ink: true }, 31)]);
-  const shown = sample(many, (id) => id !== "p2");
+  const shown = sample(many, ({ id }) => id !== "p2");
   expect([shown.color.length, shown.ink.length]).toEqual([16, 8]);
   expect(ids(shown.color).slice(0, 3)).toEqual(["p1", "p3", "p4"]);
   expect(ids(shown.ink)[0]).toBe("p31");

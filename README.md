@@ -146,6 +146,19 @@ just site ~/Downloads/some-artist.zip
 `description`, `word` and `key` may be there too, each standing for the option of that name. An
 option given on the command line beats the packet's answer.
 
+A picture that shows more than the work, such as a photo of a painting on a wall, can say where the
+work is in it:
+
+```json
+"corners": { "004.jpg": [[0.12, 0.08], [0.91, 0.11], [0.89, 0.94], [0.10, 0.90]] }
+```
+
+Those are the work's top left, top right, bottom right and bottom left, each as a fraction of the
+picture's width and height the right way up, and the piece is that part alone, straightened.
+Starting one corner along turns the piece a quarter. The picture itself is never changed, so a bad
+crop is put right here, with no need of the artist. Corners that cross or fold in, name no picture in
+the packet, or leave less than 64 pixels on a side are refused, naming the picture.
+
 A packet comes from somebody else, so it is looked through before any of it is used. It is refused,
 naming the file, when it holds a link, a file with a picture's name that is no picture, two files
 of the same name, or a name that leads out of it; and refused when it needs a password or holds
@@ -160,17 +173,18 @@ just form
 ```
 
 This writes `dist-form/index.html`: one page, which opens by double-clicking and is the one file to
-put online. The artist adds pictures, marks the line drawings, leaves out what they like, sees them
-move, types a name and saves a packet, which `just site` takes with nothing else typed. The rules
+put online. The artist adds pictures, marks the line drawings, crops a photo to the work in it by
+dragging its four corners, leaves out what they like, sees them move, types a name and saves a packet, which `just site` takes with nothing else typed. The rules
 are the build's own (`src/packet.ts`, `scripts/site-plan.mjs`), so nothing the form accepts is
 refused later.
 
 Nothing leaves the browser until the artist sends the file. The draft is kept in that browser
 (IndexedDB), within what it allows: a private window keeps nothing, and Safari clears a site's
 storage after a week without a visit. The pictures go in as they are, numbered in the order shown,
-under no name of the artist's own; a photo keeps the place it was taken, if it holds one. The
+under no name of the artist's own; a photo keeps the place it was taken, if it holds one, and what
+was cropped away. The
 preview is the engine in clear mode, with at most 24 of the pictures. A picture the browser cannot
-show, such as a HEIC outside Safari, is still in the packet.
+show, such as a HEIC outside Safari, is still in the packet, and cannot be cropped there.
 
 ## Making it a site of its own
 
@@ -344,7 +358,8 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 | `scripts/one-file.mjs` | That site as one page that opens by double-clicking. |
 | `scripts/notices.mjs` | The licences of the libraries in a page, written beside it by every build. |
 | `scripts/packet.mjs`, `src/packet.ts` | Reading an artist's packet, and the rules for what it may hold. |
-| `scripts/form.mjs`, `src/form/` | The form an artist fills in, as one page: `plan.ts` decides what is wrong and what is in the packet, `zip.ts` writes it, `keep.ts` keeps the draft, `preview.ts` shows it moving. |
+| `scripts/form.mjs`, `src/form/` | The form an artist fills in, as one page: `plan.ts` decides what is wrong and what is in the packet, `zip.ts` writes it, `keep.ts` keeps the draft, `preview.ts` shows it moving, `Crop.tsx` is where a picture is cropped. |
+| `src/flatten.ts` | Four corners in a photo to a flat piece: what the form shows, and the rules and the size `scripts/packet.mjs` goes by when it has ImageMagick do it. |
 | `docs/brief.md` | What was asked for, and the decisions taken. |
 
 ## Not done
@@ -353,8 +368,10 @@ shown, is kept in the browser's storage, and is never sent anywhere.
   decided by pawthentik, and hosting on Telpher's server: planned in `docs/brief.md` (ask 2),
   not built.
 - The form an artist fills in is not online, and has been used in Chrome and Firefox on a Mac only:
-  not in Safari, on a phone, or with a screen reader. Cropping in it, and upload from it, are planned
-  in `docs/onboarding/`, not built.
+  not in Safari, on a phone, or with a screen reader. Upload from it is planned in
+  `docs/onboarding/`, not built.
+- The shape of a cropped piece comes from the lengths of its edges in the photo, so one taken from far
+  to one side comes out a little too narrow.
 - A clear site finds a piece's striking spots in its tile, the middle of the piece cut square:
   the far ends of a wide or a tall piece are never gone into by the autopilot (the visitor's
   pointer reaches them).
@@ -363,20 +380,20 @@ shown, is kept in the browser's storage, and is never sent anywhere.
   to those allowed, what counts as a tap, what the wheel and the Tab, Space and Enter keys do,
   the microphone's start and stop, and the sound's drone. What a tilt or a shake then does is
   not checked at all.
-- `just test` covers the frame-rate watch, the site's settings (checked, and reaching what the
-  page keeps, the word it knows, the art it falls back to and the built page), how bright a frame
-  may get with whiteouts and without, the machine's own file, and the folder build (which
-  pictures become which pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
-  for want of it), one artist's finished site (what a name gives, its one page as a browser reads it, and a
-  whole build, which needs `zip` too), the artist's form (what it says is wrong, the packet it saves read back, the draft, and
-  the built page, but nothing of how it looks or is worked), and the mode: which worlds there are, how each mode carries itself, the
-  look's arithmetic, and the autopilot run against a made-up clock and a made-up glass, with
-  where the glass reads a colour and which answers it keeps. The
-  look's picture, the calmer glass over its piece and the melt between worlds have no automated
-  check either. The worlds themselves are one visual
-  program with no automated check: they are looked at by hand in a browser, outside
-  `just test`, with each of the three art sources (made up, built, a visitor's own). A pull
-  request says which head was looked at and what was seen.
+- `just test` covers the frame-rate watch, the site's settings (checked, and reaching what the page
+  keeps, the word it knows, the art it falls back to and the built page), how bright a frame may get
+  with whiteouts and without, the machine's own file, and the folder build (which pictures become
+  which pieces, the cap, and a whole build, which needs ImageMagick 7 and says when it was skipped
+  for want of it), one artist's finished site (what a name gives, its one page as a browser reads
+  it, and a whole build, which needs `zip` too), the artist's form (what it says is wrong, the
+  packet it saves read back, the draft, that a crop it shows is the one the build makes, and the
+  built page, but nothing of how it looks or is worked), and the mode: which worlds there are, how
+  each mode carries itself, the look's arithmetic, and the autopilot run against a made-up clock and
+  a made-up glass, with where the glass reads a colour and which answers it keeps. The look's
+  picture, the calmer glass over its piece and the melt between worlds have no automated check
+  either. The worlds themselves are one visual program with no automated check: they are looked at
+  by hand in a browser, outside `just test`, with each of the three art sources (made up, built, a
+  visitor's own). A pull request says which head was looked at and what was seen.
 
 ## License
 
@@ -391,5 +408,5 @@ licensed; see [TRADEMARKS.md](TRADEMARKS.md).
 
 The libraries a page is built with ask for their licences to go with it. Every build writes them to
 `licenses.txt` beside the page, to be put online with it, and a page that is one file (`just form`, and
-`just site`'s `KEY.html`) has them in its source. A library whose package came without its licence stops
-the build until `scripts/notices.mjs` has it.
+`just site`'s `KEY.html`) has them in its source. A library on Vite's list of them with no licence text
+stops the build, until `scripts/notices.mjs` has the text for that version of it.

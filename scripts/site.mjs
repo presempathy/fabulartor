@@ -28,7 +28,7 @@ const NOTE = "READ ME.txt";
 // Settings of another site, in the environment or a .env file Bun read, are not this one's.
 for (const name of Object.keys(process.env)) if (name.startsWith("VITE_SITE_")) delete process.env[name];
 const { settings } = await import("./site-plan.mjs");
-const { packet } = await import("./packet.mjs");
+const { cropped, packet } = await import("./packet.mjs");
 const { artIn, oneFile } = await import("./one-file.mjs");
 const { isLink } = await import("../src/packet.ts");
 
@@ -65,7 +65,6 @@ try {
 } catch (error) {
   stop(`${from}: ${error.message}`);
 }
-const { pictures } = packed;
 const of = { ...packed.answers, ...given.values };
 let own;
 try {
@@ -85,6 +84,14 @@ const folder = join(out, key);
 const zip = join(out, `${key}.zip`);
 // Only what an earlier run made is ever replaced.
 if ((existsSync(folder) || existsSync(zip)) && !existsSync(join(folder, NOTE))) stop(`${folder} or its .zip is there and was not made by this: move it, or give another --key`);
+
+let pictures;
+try {
+  if (packed.corners.size) console.log(`cropping ${packed.corners.size} of the pictures`);
+  pictures = cropped(packed, work);
+} catch (error) {
+  stop(`${from}: ${error.message}`);
+}
 
 const engine = join(work, "engine");
 mkdirSync(engine);

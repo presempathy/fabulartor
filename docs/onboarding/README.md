@@ -1,7 +1,7 @@
 # Plan: bringing an artist on
 
-Written 2026-12-23, before any of it was built. Steps 1 and 2 were built on 2026-12-24; their plans
-say what came out differently. The design record is `docs/brief.md`, Ask 6.
+Written 2026-12-23, before any of it was built. Steps 1 and 2 were built on 2026-12-24 and step 3 on
+2026-12-26; their plans say what came out differently. The design record is `docs/brief.md`, Ask 6.
 Line numbers are those of `main` at `9611bc95` (fabulartor #15, `feat/artist-site`, merged).
 
 Today `just site DIR --name "Artist"` makes an artist's finished site, but somebody with this

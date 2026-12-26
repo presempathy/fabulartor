@@ -60,7 +60,7 @@ function site(): string {
   mkdirSync(join(root, "scripts"));
   for (const file of ["art.mjs", "art-plan.mjs"]) copyFileSync(join(scripts, file), join(root, "scripts", file));
   mkdirSync(join(root, "src"));
-  copyFileSync(join(scripts, "..", "src", "packet.ts"), join(root, "src", "packet.ts"));
+  for (const file of ["packet.ts", "flatten.ts"]) copyFileSync(join(scripts, "..", "src", file), join(root, "src", file));
   return root;
 }
 

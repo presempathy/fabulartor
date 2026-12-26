@@ -4,6 +4,7 @@
 // What an artist's packet may hold: their pictures, and their answers in artist.json. The command
 // that takes a packet (scripts/packet.mjs) and a page that makes one go by the same rules, so
 // nothing here needs Node.
+import { type Corners, isCorners } from "./flatten.ts";
 
 /** WebGL 2 promises at least 256 layers in an array texture, so a set holds no more colour, or ink, pictures than that. */
 export const MAX = 256;
@@ -39,6 +40,8 @@ const VERSION = 1;
 const TEXTS = ["name", "link", "tagline", "description", "word", "key"] as const;
 export type Answers = Partial<Record<(typeof TEXTS)[number], string>>;
 
+const wrong = (why: string) => new Error(`artist.json: ${why}`);
+
 /** Whether `value` is a day of the calendar, as "2026-12-23". */
 function isDay(value: unknown): boolean {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -54,8 +57,7 @@ function isDay(value: unknown): boolean {
  * `settings()`, and `isLink`, to say.
  */
 export function answers(given: unknown): Answers {
-  const wrong = (why: string) => new Error(`artist.json: ${why}`);
-  const { fabulartor, permission, ...rest } = (given ?? {}) as Record<string, unknown>;
+  const { fabulartor, permission, corners: _, ...rest } = (given ?? {}) as Record<string, unknown>;
   if (fabulartor !== VERSION) throw wrong(`"fabulartor" has to be ${VERSION}, the packet this engine reads, and is ${JSON.stringify(fabulartor) ?? "missing"}`);
   const { words, date } = (permission ?? {}) as Record<string, unknown>;
   if (typeof words !== "string" || !words.trim() || !isDay(date)) {
@@ -70,4 +72,16 @@ export function answers(given: unknown): Answers {
   }
   if (!out.name) throw wrong('"name" is missing: say whose art it is');
   return out;
+}
+
+/** Where the work is in each picture that is to be cropped to it, by the picture's name in the packet, from what an artist.json holds. Throws, naming the picture, on corners nothing can be cut by. */
+export function cornersIn(given: unknown): Map<string, Corners> {
+  const { corners = {} } = (given ?? {}) as Record<string, unknown>;
+  if (typeof corners !== "object" || corners === null || Array.isArray(corners)) throw wrong('"corners" has to hold a picture\'s name and its four corners, for each picture to be cropped');
+  return new Map(
+    Object.entries(corners).map(([name, four]) => {
+      if (!isCorners(four)) throw wrong(`"corners": ${JSON.stringify(name)} needs four pairs of numbers from 0 to 1, the work's top left, top right, bottom right and bottom left, that go round it without crossing or folding in`);
+      return [name, four];
+    }),
+  );
 }

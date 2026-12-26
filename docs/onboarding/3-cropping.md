@@ -6,6 +6,24 @@ Branch `feat/form-cropping`. Tier: medium. Needs [step 1](1-packet.md) and [step
 **When it is done:** an artist who photographed a painting on a wall, at an angle, sends the
 painting and not the wall.
 
+**Built 2026-12-26.** The README's "An artist's packet" says what `corners` is. What came out
+differently from the plan below, which is left as it was written:
+
+- **A corner stops where nothing could be cut,** rather than being let go there and refused: corners
+  that cross, fold in or leave under 64 pixels cannot be made in the form. `scripts/packet.mjs`
+  refuses them from anywhere else.
+- **What is kept is kept at once,** each time a corner is let go. There is no cancel; **Whole picture**
+  undoes it all.
+- **A cropped picture keeps its name in the folder `just art` is given,** though it is then a PNG, so
+  a piece is the same piece before and after. At most 2800 pixels on its longer side, twice what a
+  site holds.
+- **The moving preview waits** while a picture is being cropped, and shows the crop once that is done.
+- **The page now says that what is cropped away is in the file they send,** beside what it says of
+  where a photo was taken.
+
+Not done, of what is below: a real photo, on a real phone. It was tried on a made-up photo, in Chrome
+by mouse, by a finger as Chrome plays one, and by the keyboard alone, and in Firefox.
+
 ## Why
 
 Of the 34 phone photos used on the single-artist site already live, 22 had to be cropped, by hand.
