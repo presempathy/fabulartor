@@ -3,7 +3,7 @@
 
 // The artist's form, in the parts that decide something: what it says is wrong and where, the
 // packet it saves, the draft it keeps, and what its preview shows. There is no browser here.
-import { afterAll, expect, spyOn, test } from "bun:test";
+import { afterAll, expect, jest, spyOn, test } from "bun:test";
 import { resolveObjectURL } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packet } from "../scripts/packet.mjs";
 import { settings } from "../scripts/site-plan.mjs";
-import { draftOf, noteOf, together } from "../src/form/keep";
+import { draftOf, noteOf, patiently, together } from "../src/form/keep";
 import { asLink, BLANK, type Draft, faults, fromName, needsKey, packetOf, PERMISSION, sample, unseen } from "../src/form/plan";
 import { pageWith, withArt } from "../src/form/preview";
 import { zipOf } from "../src/form/zip";
@@ -148,6 +148,34 @@ test("what was begun before the kept draft was read is added to it, and neither 
 
 test("a draft from a later version of the page is told apart, so it can be left alone", () => {
   expect(draftOf({ ...noteOf(draft()), version: 2 }, () => undefined)).toBe("later");
+});
+
+test("the browser has a minute to give the draft back, and after a second the page may say it is looking", async () => {
+  jest.useFakeTimers();
+  try {
+    // One that never comes: what is heard of it, and when.
+    const heard: string[] = [];
+    patiently(new Promise(() => {}), "no answer", () => heard.push("looking")).done.catch((error: Error) => heard.push(error.message));
+    const after = async (ms: number) => {
+      jest.advanceTimersByTime(ms);
+      for (let turn = 0; turn < 9; turn++) await Promise.resolve();
+      return [...heard];
+    };
+    expect(await after(999)).toEqual([]);
+    expect(await after(1)).toEqual(["looking"]);
+    expect(await after(58_999)).toEqual(["looking"]);
+    expect(await after(1)).toEqual(["looking", "no answer"]);
+
+    // One that has come, or that the page has gone from, is not looked for.
+    heard.length = 0;
+    expect(await patiently(Promise.resolve("a draft"), "no answer", () => heard.push("looking")).done).toBe("a draft");
+    const left = patiently(new Promise(() => {}), "no answer", () => heard.push("looking"));
+    left.done.catch((error: Error) => heard.push(error.message));
+    left.cancel();
+    expect(await after(120_000)).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("a picture with no small copy is said to need another browser only when it is of a kind that may", () => {

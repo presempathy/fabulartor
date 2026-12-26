@@ -4,6 +4,7 @@
 // The draft, kept in this browser as it changes, so the page can be closed and come back to for
 // as long as the browser keeps it. The pictures are kept one by one, beside a note of their
 // order, their marks and the answers.
+import { deadline } from "../deadline";
 import { BLANK, FIELDS, type Draft, type Picture } from "./plan";
 
 const VERSION = 1;
@@ -36,6 +37,24 @@ export const together = (found: Draft, now: Draft): Draft => ({
   said: Object.fromEntries(Object.entries(now.said).map(([field, typed]) => [field, typed || found.said[field as keyof Draft["said"]]])) as Draft["said"],
   agreed: found.agreed || now.agreed,
 });
+
+/**
+ * `work` of the browser's store, given a minute, since a phone may have many photos to go through:
+ * a store can also fail to answer at all, and then it is a rejection saying `message`. `onSlow` is
+ * called after a second of it, when an empty page would begin to look like a lost draft. `cancel`
+ * stops both clocks.
+ */
+export function patiently<T>(work: Promise<T>, message: string, onSlow = () => {}): { done: Promise<T>; cancel: () => void } {
+  const slow = setTimeout(onSlow, 1000);
+  const { done, cancel } = deadline(work, 60_000, message);
+  return {
+    done: done.finally(() => clearTimeout(slow)),
+    cancel: () => {
+      clearTimeout(slow);
+      cancel();
+    },
+  };
+}
 
 const NOTE = "note";
 const FILES = "files";

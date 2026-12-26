@@ -91,7 +91,8 @@ test.skipIf(!canBuild)(
       expect(index.credit).toEqual({ text: "Zoë O'Hara", url: "https://example.org/" });
       expect(index.color).toHaveLength(1);
       expect(existsSync(join(page, "art", index.full, `${index.color[0].id}.webp`))).toBe(true);
-      // Each goes online by itself, so each has the licences of the libraries in it.
+      // Each goes online by itself, so each has the licences of the libraries in it, and not the list they were made from.
+      expect(readdirSync(page).filter((file) => file.startsWith("licenses"))).toEqual(["licenses.txt"]);
       expect(readFileSync(join(page, "licenses.txt"), "utf8")).toMatch(/Copyright © 2010-\d+ three\.js authors/);
     }
     // The same site in one page, to look at with no web address: each mode's link is to the other.

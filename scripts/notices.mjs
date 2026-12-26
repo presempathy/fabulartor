@@ -4,10 +4,10 @@
 // The licences of the libraries a page is built with. Each asks to go wherever its library goes,
 // and minifying takes them out, so every build writes them to a file beside its page.
 
-/** Licences that packages came without, as their makers publish them. */
+/** Licences that packages came without, as their makers publish them, each for the version it was read for. */
 const LEFT_OUT = {
   // github.com/pmndrs/react-three-fiber, LICENSE, at v9.8.2
-  "@react-three/fiber": `MIT License
+  "@react-three/fiber 9.8.2": `MIT License
 
 Copyright (c) 2019-2025 Poimandres
 
@@ -32,8 +32,8 @@ SOFTWARE.`,
 
 /** What a person reads of `libraries`, as Vite lists them (`build.license`). Throws on one with no licence to show. */
 export function listed(libraries) {
-  if (!libraries.length) throw new Error("the build says it has no libraries in it, and it has");
-  const each = libraries.map(({ name, version, identifier, text = LEFT_OUT[name] }) => {
+  if (!libraries.length) throw new Error("the list of the libraries in the page is empty, and it is made of some");
+  const each = libraries.map(({ name, version, identifier, text = LEFT_OUT[`${name} ${version}`] }) => {
     if (!text) throw new Error(`${name} ${version} came without the text of its licence: find it, and add it to scripts/notices.mjs`);
     return `${name} ${version}${identifier ? ` (${identifier})` : ""}\n\n${text}\n`;
   });
@@ -47,9 +47,10 @@ export const notices = {
   generateBundle: {
     order: "post",
     handler(_, bundle) {
-      const { source } = bundle["licenses.json"];
+      const list = bundle["licenses.json"];
+      if (!list) throw new Error("Vite wrote no licenses.json, its list of the libraries in the page (build.license)");
       delete bundle["licenses.json"];
-      this.emitFile({ type: "asset", fileName: "licenses.txt", source: listed(JSON.parse(source)) });
+      this.emitFile({ type: "asset", fileName: "licenses.txt", source: listed(JSON.parse(list.source)) });
     },
   },
 };

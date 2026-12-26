@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { deadline } from "../deadline";
 import { small } from "../ingest";
 import { pictureKind } from "../packet";
-import { draft as readDraft, keep, together } from "./keep";
+import { draft as readDraft, keep, patiently, together } from "./keep";
 import { asLink, BLANK, type Draft, type Fault, faults, type Field, fromName, kept, needsKey, packetOf, PERMISSION, type Picture, type Place, sample, size, unseen } from "./plan";
 import { canMove, moving } from "./preview";
 import { zipOf } from "./zip";
@@ -155,9 +155,6 @@ type Saved = { name: string; file: File; url: string };
 const CHANGED = "▲ Something changed while the file was being made. Save it again.";
 const packing = (says: string) => says.startsWith("Packing");
 
-/** How long this browser has to read or write the draft: a phone may have many photos to go through. */
-const STORE = 60_000;
-
 export function Form() {
   const [draft, setDraft] = useState<Draft>(BLANK);
   /** By picture: an address for its small copy, or "" when none could be made here. Not there until it has been tried. */
@@ -203,11 +200,9 @@ export function Form() {
     console.warn(`the draft is not kept: ${error.message}`);
     setKeeping("no");
   };
-  const write = (now: Draft) => void deadline(keep(now), STORE, "the browser's store did not finish").done.then(() => setWritten(now), notKept);
+  const write = (now: Draft) => void patiently(keep(now), "the browser's store did not finish").done.then(() => setWritten(now), notKept);
   useEffect(() => {
-    // A browser's store can fail to answer at all, and then nobody would be told.
-    const reading = deadline(readDraft(), STORE, "the browser's store did not answer");
-    const looking = window.setTimeout(() => setSlow(true), 1000);
+    const reading = patiently(readDraft(), "the browser's store did not answer", () => setSlow(true));
     reading.done.then(
       (found) => {
         if (found && found !== "later" && !cleared.current) setDraft((now) => together(found, now));
@@ -215,10 +210,7 @@ export function Form() {
       },
       notKept,
     );
-    return () => {
-      window.clearTimeout(looking);
-      reading.cancel();
-    };
+    return reading.cancel;
   }, []);
 
   useEffect(() => {
