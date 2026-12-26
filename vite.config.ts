@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { homedir } from "node:os";
 import { defineConfig, loadEnv } from "vite";
 import { local } from "./local.ts";
+import { notices } from "./scripts/notices.mjs";
 import { page, site } from "./src/site.ts";
 
 export default defineConfig(({ mode }) => {
@@ -19,7 +20,7 @@ export default defineConfig(({ mode }) => {
     // is set where a site is built may be private.
     envPrefix: "VITE_SITE_",
     base: "./",
-    plugins: [react(), { name: "site", transformIndexHtml: { order: "pre", handler: (html: string) => page(html, own) } }],
+    plugins: [react(), { name: "site", transformIndexHtml: { order: "pre", handler: (html: string) => page(html, own) } }, notices],
     server: { host: "127.0.0.1", port: 3329, strictPort: true },
     preview: { host: "127.0.0.1", port: 3330, strictPort: true },
     build: { target: "es2022", chunkSizeWarningLimit: 2000 },

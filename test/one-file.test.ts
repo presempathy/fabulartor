@@ -13,11 +13,12 @@ const scratch = mkdtempSync(join(tmpdir(), "fabulartor-one-file-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** A folder such as `vite build` writes, holding `script`. */
-function built(name: string, script: string, more = "", style = "p { color: red }"): string {
+function built(name: string, script: string, more = "", style = "p { color: red }", notices = "Copyright Some Library"): string {
   const dir = join(scratch, name);
   mkdirSync(join(dir, "assets"), { recursive: true });
   writeFileSync(join(dir, "assets", "index-a.js"), script);
   writeFileSync(join(dir, "assets", "index-b.css"), style);
+  writeFileSync(join(dir, "licenses.txt"), notices);
   writeFileSync(
     join(dir, "index.html"),
     `<!doctype html><html><head><title>Zoë</title>
@@ -95,6 +96,15 @@ test("the art the page asks for is the art inside it, and anything else is asked
   expect([full.headers.get("content-type"), Buffer.from(await full.arrayBuffer())]).toEqual(["image/webp", picture]);
   for (const what of ["https://example.org/", "constructor"]) await window.fetch(what, 7);
   expect(asked).toEqual([["https://example.org/", 7], ["constructor", 7]]);
+});
+
+test("the page says whose libraries are in it, once, where it is read and not run", () => {
+  expect(page.match(/<!--\nCopyright Some Library\n-->/g)).toHaveLength(1);
+  // Two modes that came to differ in their libraries would each have theirs.
+  const differs = oneFile({ clear: built("few", clear), wild: built("many", "wild()", "", undefined, "Copyright Another") });
+  expect(differs).toContain("<!--\nCopyright Some Library\n-->");
+  expect(differs).toContain("<!--\nCopyright Another\n-->");
+  for (const end of ["-->", "--!>"]) expect(() => oneFile({ clear: built("open", clear, "", undefined, `Copyright ${end} <p>`) })).toThrow("a licence holds text that would end its comment early");
 });
 
 test("a build it cannot put whole into one page is refused, not half packed", () => {

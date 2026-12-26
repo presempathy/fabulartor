@@ -155,6 +155,9 @@ type Saved = { name: string; file: File; url: string };
 const CHANGED = "▲ Something changed while the file was being made. Save it again.";
 const packing = (says: string) => says.startsWith("Packing");
 
+/** How long this browser has to read or write the draft: a phone may have many photos to go through. */
+const STORE = 60_000;
+
 export function Form() {
   const [draft, setDraft] = useState<Draft>(BLANK);
   /** By picture: an address for its small copy, or "" when none could be made here. Not there until it has been tried. */
@@ -169,6 +172,8 @@ export function Form() {
   const [saved, setSaved] = useState<Saved | null>(null);
   /** Whether this browser is keeping the draft: not asked yet, yes, no, or no because a later version's is there. */
   const [keeping, setKeeping] = useState<"asking" | "yes" | "no" | "later">("asking");
+  /** Whether reading the kept draft is taking long enough that an empty page would look like a lost one. */
+  const [slow, setSlow] = useState(false);
   /** The draft last kept. */
   const [written, setWritten] = useState<Draft | null>(null);
   /** Whether the page was cleared before the kept draft had been read, which is then not to come back. */
@@ -198,11 +203,11 @@ export function Form() {
     console.warn(`the draft is not kept: ${error.message}`);
     setKeeping("no");
   };
-  /** Long, for a phone with many photos to write. */
-  const write = (now: Draft) => void deadline(keep(now), 60_000, "the browser's store did not finish").done.then(() => setWritten(now), notKept);
+  const write = (now: Draft) => void deadline(keep(now), STORE, "the browser's store did not finish").done.then(() => setWritten(now), notKept);
   useEffect(() => {
     // A browser's store can fail to answer at all, and then nobody would be told.
-    const reading = deadline(readDraft(), 5000, "the browser's store did not answer");
+    const reading = deadline(readDraft(), STORE, "the browser's store did not answer");
+    const looking = window.setTimeout(() => setSlow(true), 1000);
     reading.done.then(
       (found) => {
         if (found && found !== "later" && !cleared.current) setDraft((now) => together(found, now));
@@ -210,7 +215,10 @@ export function Form() {
       },
       notKept,
     );
-    return reading.cancel;
+    return () => {
+      window.clearTimeout(looking);
+      reading.cancel();
+    };
   }, []);
 
   useEffect(() => {
@@ -345,6 +353,7 @@ export function Form() {
       <header>
         <h1>Your art, alive.</h1>
         <p>Add your pictures and your name, and get back one file to send.</p>
+        <p role="status">{slow && keeping === "asking" && "Looking for what you left here before…"}</p>
       </header>
 
       <section aria-labelledby="yours">

@@ -201,6 +201,8 @@ test("just form writes one page that needs no other file, with the engine in it 
   expect(page).toContain(PERMISSION);
   // It goes out alone, so the engine's licence goes in it.
   expect(page).toContain(readFileSync(join(import.meta.dir, "..", "LICENSE-MIT"), "utf8").trim());
+  // And those of the libraries in the form, and in the engine inside it.
+  for (const whose of [/fflate [\d.]+ \(MIT\)\n\nMIT License\n\nCopyright \(c\) \d+ Arjun Barrett/, /three [\d.]+ \(MIT\)\n\nThe MIT License\n\nCopyright © 2010-\d+ three\.js authors/, /postprocessing [\d.]+ \(Zlib\)/, /@react-three\/fiber [\d.]+ \(MIT\)\n\nMIT License/, /Copyright \(c\) Meta Platforms/]) expect([whose, whose.test(page)]).toEqual([whose, true]);
   // Nor anything else that is set where it is built: this page is put online.
   expect(page).not.toMatch(/Somebody Else|odd-one|private-one/);
   expect(page).not.toMatch(/<(?:script|link|img)[^>]*\s(?:src|href)="(?!data:)/);

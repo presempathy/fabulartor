@@ -136,7 +136,8 @@ like that from a web address.
 To add or drop pictures, the site is made again from the new folder of pictures.
 
 The pictures are yours. The code that moves them is fabulartor; its licence is in
-engine-license.txt and covers the code alone.
+engine-license.txt and covers the code alone. The libraries it uses are in the licenses.txt
+files inside "site", with their licences, which ask to stay there.
 `,
 );
 execFileSync("zip", ["-qrX", `${key}.zip`, key], { cwd: done, stdio: "inherit" });

@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { holding, joined, oneFile, parts } from "./one-file.mjs";
+import { holding, joined, oneFile, parts, remark } from "./one-file.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const out = resolve(process.argv[2] ?? join(root, "dist-form"));
@@ -28,13 +28,15 @@ function build(name, ...from) {
   return join(work, name);
 }
 
-const engine = oneFile({ clear: build("engine") });
+const clear = build("engine");
+const engine = oneFile({ clear });
 const form = parts(build("form", "src/form"));
 // It is put into the page as it is, where either of these would end it early.
 if (/<\/script|<!--/i.test(form.script)) throw new Error("the form's script holds text that would end it early inside a page");
-// The page goes out alone, so the engine's licence is in it, where a site has a file beside it.
-const licence = `<!--\n${readFileSync(join(root, "LICENSE-MIT"), "utf8")}-->`;
-const page = joined(form, [licence, holding("engine", engine), `<script type="module">${form.script}</script>`]);
+// The page goes out alone, so the licences are in it, where a site has files beside it: the
+// engine's, and those of the libraries in the engine and in the form.
+const licences = [readFileSync(join(root, "LICENSE-MIT"), "utf8"), parts(clear).notices, form.notices].map(remark);
+const page = joined(form, [...licences, holding("engine", engine), `<script type="module">${form.script}</script>`]);
 mkdirSync(out, { recursive: true });
 writeFileSync(part, page);
 renameSync(part, join(out, "index.html"));
