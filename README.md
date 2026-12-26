@@ -104,7 +104,7 @@ It writes these under `sites/` (git ignores it; `--out DIR` puts them elsewhere)
 | Output | What it is |
 |---|---|
 | `sites/some-artist/some-artist.html` | The whole site in one page, both modes and the art, to look at by double-clicking it: no server and no internet. |
-| `sites/some-artist/` | That page, and `site/`, the folder to put on any static host, with a `READ ME.txt` for the artist that says how, and the engine's licence. |
+| `sites/some-artist/` | That page, and `site/`, the folder to put on any static host, with a `READ ME.txt` for the artist that says how, and the engine's licence. The licences of [the libraries in it](#license) are inside `site/`. |
 | `sites/some-artist.zip` | The same, to send to them. |
 
 The folder is read as `just art` reads it ([above](#building-the-sites-art)), an `ink/` folder
@@ -342,6 +342,7 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 | `scripts/art.mjs` | The art build. |
 | `scripts/site.mjs`, `scripts/site-plan.mjs` | One artist's finished site, and what their name alone settles about it. |
 | `scripts/one-file.mjs` | That site as one page that opens by double-clicking. |
+| `scripts/notices.mjs` | The licences of the libraries in a page, written beside it by every build. |
 | `scripts/packet.mjs`, `src/packet.ts` | Reading an artist's packet, and the rules for what it may hold. |
 | `scripts/form.mjs`, `src/form/` | The form an artist fills in, as one page: `plan.ts` decides what is wrong and what is in the packet, `zip.ts` writes it, `keep.ts` keeps the draft, `preview.ts` shows it moving. |
 | `docs/brief.md` | What was asked for, and the decisions taken. |
@@ -387,3 +388,8 @@ Licensed under either of
 at your option. Contributions are accepted under both; see
 [CONTRIBUTING.md](CONTRIBUTING.md). The fabulartor name and logo are not
 licensed; see [TRADEMARKS.md](TRADEMARKS.md).
+
+The libraries a page is built with ask for their licences to go with it. Every build writes them to
+`licenses.txt` beside the page, to be put online with it, and a page that is one file (`just form`, and
+`just site`'s `KEY.html`) has them in its source. A library whose package came without its licence stops
+the build until `scripts/notices.mjs` has it.

@@ -91,6 +91,9 @@ test.skipIf(!canBuild)(
       expect(index.credit).toEqual({ text: "Zoë O'Hara", url: "https://example.org/" });
       expect(index.color).toHaveLength(1);
       expect(existsSync(join(page, "art", index.full, `${index.color[0].id}.webp`))).toBe(true);
+      // Each goes online by itself, so each has the licences of the libraries in it, and not the list they were made from.
+      expect(readdirSync(page).filter((file) => file.startsWith("licenses"))).toEqual(["licenses.txt"]);
+      expect(readFileSync(join(page, "licenses.txt"), "utf8")).toMatch(/Copyright © 2010-\d+ three\.js authors/);
     }
     // The same site in one page, to look at with no web address: each mode's link is to the other.
     const page = readFileSync(join(out, "zoe-o-hara", "zoe-o-hara.html"), "utf8");
@@ -101,6 +104,8 @@ test.skipIf(!canBuild)(
       expect(/VITE_SITE_OTHER:(["'`])(.*?)\1/.exec(held(mode))?.[2]).toBe(link);
       expect(held(mode)).not.toContain(scratch);
     }
+    // It is also sent alone.
+    expect(page.includes(readFileSync(join(site, "licenses.txt"), "utf8"))).toBe(true);
     const files = (readdirSync(join(site, "art"), { recursive: true }) as string[]).filter((file) => /\.\w+$/.test(file));
     // The form tells the artist that where a photo was taken is not in the site.
     for (const file of files) expect([file, readFileSync(join(site, "art", file)).includes(where)]).toEqual([file, false]);

@@ -231,6 +231,12 @@ Andrew asked for the plans, not yet for the building.
 5. "yes" (2026-12-24, quoted as typed), having been given the built form to look at, answering the
    agent's question whether the words an artist ticks are right as they stand and whether to add
    `fflate`.
+6. "ok do all those" (2026-12-26, quoted as typed), on being given what could come next, in order:
+   the licences of the libraries inside the form and the built sites, more time for a kept draft to
+   load on a slow phone, the form online, and cropping then upload. The agent had asked only about
+   the first two, and those are what this settles. That it means the others too is the agent's
+   reading, said to Andrew and not confirmed: the form's address, and what
+   `docs/onboarding/4-upload.md` leaves to him, are still his to decide.
 
 Readings by the agent that wrote them, none confirmed yet. What Andrew has to decide is listed in
 `docs/onboarding/README.md`:

@@ -3,7 +3,7 @@
 
 // The artist's form, in the parts that decide something: what it says is wrong and where, the
 // packet it saves, the draft it keeps, and what its preview shows. There is no browser here.
-import { afterAll, expect, spyOn, test } from "bun:test";
+import { afterAll, expect, jest, spyOn, test } from "bun:test";
 import { resolveObjectURL } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packet } from "../scripts/packet.mjs";
 import { settings } from "../scripts/site-plan.mjs";
-import { draftOf, noteOf, together } from "../src/form/keep";
+import { draftOf, noteOf, patiently, reopen, SAYS, together } from "../src/form/keep";
 import { asLink, BLANK, type Draft, faults, fromName, needsKey, packetOf, PERMISSION, sample, unseen } from "../src/form/plan";
 import { pageWith, withArt } from "../src/form/preview";
 import { zipOf } from "../src/form/zip";
@@ -150,6 +150,97 @@ test("a draft from a later version of the page is told apart, so it can be left 
   expect(draftOf({ ...noteOf(draft()), version: 2 }, () => undefined)).toBe("later");
 });
 
+test("the browser has a minute to give the draft back, and after a second the page may say it is looking", async () => {
+  jest.useFakeTimers();
+  try {
+    // One that never comes: what is heard of it, and when.
+    const heard: string[] = [];
+    patiently(new Promise(() => {}), "no answer", () => heard.push("looking")).done.catch((error: Error) => heard.push(error.message));
+    const after = async (ms: number) => {
+      jest.advanceTimersByTime(ms);
+      for (let turn = 0; turn < 9; turn++) await Promise.resolve();
+      return [...heard];
+    };
+    expect(await after(999)).toEqual([]);
+    expect(await after(1)).toEqual(["looking"]);
+    expect(await after(58_999)).toEqual(["looking"]);
+    expect(await after(1)).toEqual(["looking", "no answer"]);
+
+    // One that has come, or that the page has gone from, is not looked for.
+    heard.length = 0;
+    expect(await patiently(Promise.resolve("a draft"), "no answer", () => heard.push("looking")).done).toBe("a draft");
+    const left = patiently(new Promise(() => {}), "no answer", () => heard.push("looking"));
+    left.done.catch((error: Error) => heard.push(error.message));
+    left.cancel();
+    expect(await after(120_000)).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("the page says it is looking for a kept draft only while it is, and says when none is kept", async () => {
+  jest.useFakeTimers();
+  const warned = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const looking = { top: "Looking for what you left here before…" };
+    /** What the page says, and the draft it has, as time goes by. `act` is what is done to the waiting before that. */
+    const opening = (read: Promise<Draft | "later" | null>) => {
+      const page: { says: (typeof SAYS)["yes"]; draft?: Draft } = { says: SAYS.asking };
+      const waiting = reopen(read, (keeping) => (page.says = SAYS[keeping]), (draft) => (page.draft = draft));
+      return async (ms: number, act?: "forget" | "cancel") => {
+        if (act) waiting[act]();
+        jest.advanceTimersByTime(ms);
+        for (let turn = 0; turn < 9; turn++) await Promise.resolve();
+        return page;
+      };
+    };
+
+    let answer = (_: Draft | "later" | null) => {};
+    let refuse = (_: Error) => {};
+    const kept = { ...BLANK, agreed: true };
+    const slow = opening(new Promise((done) => (answer = done)));
+    expect(await slow(999)).toEqual({ says: {} });
+    expect(await slow(1)).toEqual({ says: looking });
+    expect(await slow(50_000)).toEqual({ says: looking });
+    answer(kept);
+    expect(await slow(0)).toEqual({ says: {}, draft: kept });
+    expect(await slow(60_000)).toEqual({ says: {}, draft: kept });
+
+    // Cleared while it was looked for: what is found does not come back, and what is done next is kept.
+    const cleared = opening(new Promise((done) => (answer = done)));
+    expect(await cleared(1000)).toEqual({ says: looking });
+    expect(await cleared(1000, "forget")).toEqual({ says: looking });
+    answer(kept);
+    expect(await cleared(0)).toEqual({ says: {} });
+
+    // With the page gone, whatever comes is dropped: a draft, or the browser's refusal.
+    for (const last of [() => answer(kept), () => refuse(new Error("no"))]) {
+      const gone = opening(new Promise((done, fail) => ([answer, refuse] = [done, fail])));
+      expect(await gone(1000)).toEqual({ says: looking });
+      await gone(0, "cancel");
+      last();
+      expect(await gone(60_000)).toEqual({ says: looking });
+    }
+
+    // One that comes at once is never looked for, and nor is there anything to say of having none.
+    const quick = opening(Promise.resolve(kept));
+    for (const ms of [0, 5000]) expect(await quick(ms)).toEqual({ says: {}, draft: kept });
+    expect(await opening(Promise.resolve(null))(0)).toEqual({ says: {} });
+    // A later version's is let be, and said.
+    const newer = "A newer version of this page left work on this device. It is still there, untouched, and what you do now is not kept.";
+    expect(await opening(Promise.resolve("later"))(0)).toEqual({ says: { foot: newer } });
+    expect(warned).not.toHaveBeenCalled();
+
+    const never = opening(new Promise(() => {}));
+    expect(await never(59_999)).toEqual({ says: looking });
+    expect(await never(1)).toEqual({ says: { foot: "This browser is not keeping your work: finish before you close the page." } });
+    expect(warned.mock.calls).toEqual([["the draft is not kept: the browser's store did not answer"]]);
+  } finally {
+    warned.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
 test("a picture with no small copy is said to need another browser only when it is of a kind that may", () => {
   // The kinds as they are found in a file's first bytes, which is where the form has them from.
   const kinds = (heads: string[]) => heads.map((head) => String(pictureKind(Buffer.from(head, "latin1"))));
@@ -201,6 +292,8 @@ test("just form writes one page that needs no other file, with the engine in it 
   expect(page).toContain(PERMISSION);
   // It goes out alone, so the engine's licence goes in it.
   expect(page).toContain(readFileSync(join(import.meta.dir, "..", "LICENSE-MIT"), "utf8").trim());
+  // And those of the libraries in the form, and in the engine inside it.
+  for (const whose of [/fflate [\d.]+ \(MIT\)\n\nMIT License\n\nCopyright \(c\) \d+ Arjun Barrett/, /three [\d.]+ \(MIT\)\n\nThe MIT License\n\nCopyright © 2010-\d+ three\.js authors/, /postprocessing [\d.]+ \(Zlib\)/, /@react-three\/fiber [\d.]+ \(MIT\)\n\nMIT License/, /Copyright \(c\) Meta Platforms/]) expect([whose, whose.test(page)]).toEqual([whose, true]);
   // Nor anything else that is set where it is built: this page is put online.
   expect(page).not.toMatch(/Somebody Else|odd-one|private-one/);
   expect(page).not.toMatch(/<(?:script|link|img)[^>]*\s(?:src|href)="(?!data:)/);

@@ -24,7 +24,13 @@ export function start(window, document) {
 /** A script the browser reads and does not run. No "<" is left in it to end it early. */
 export const holding = (id, value) => `<script id="${id}" type="application/json">${JSON.stringify(value).replaceAll("<", "\\u003c")}</script>`;
 
-/** The page, script and stylesheet of a build. Throws unless it is made of one of each. */
+/** Something for whoever reads the page's source, and for no browser. */
+export function remark(text) {
+  if (/--!?>/.test(text)) throw new Error("a licence holds text that would end its comment early");
+  return `<!--\n${text}\n-->`;
+}
+
+/** The page, script and stylesheet of a build, and the licences of what is in it. Throws unless it is made of one of each. */
 export function parts(dir) {
   const html = readFileSync(join(dir, "index.html"), "utf8");
   const asked = [];
@@ -35,7 +41,7 @@ export function parts(dir) {
   const files = [...new Set([...asked, ...readdirSync(join(dir, "assets")).map((name) => `assets/${name}`)])];
   const [script, style] = [".js", ".css"].map((kind) => asked.find((file) => file.endsWith(kind)));
   if (!script || !style || files.length !== 2) throw new Error(`a page is made of one script and one stylesheet, and this build has: ${files.join(", ")}`);
-  return { page, script: readFileSync(join(dir, script), "utf8"), style: readFileSync(join(dir, style), "utf8") };
+  return { page, script: readFileSync(join(dir, script), "utf8"), style: readFileSync(join(dir, style), "utf8"), notices: readFileSync(join(dir, "licenses.txt"), "utf8") };
 }
 
 /** A build's `page` with its style in its head and `scripts` last, once what it says while it loads has been read. */
@@ -67,5 +73,7 @@ export function oneFile({ clear, wild }, art = {}) {
   const first = parts(clear);
   const second = wild && parts(wild);
   if (second && second.style !== first.style) throw new Error("the two modes' stylesheets differ, and one page has one");
-  return joined(first, [holding("clear", first.script), ...(second ? [holding("wild", second.script)] : []), holding("art", art), `<script>(${start})(window, document);</script>`]);
+  // Once, when both modes are made of the same.
+  const notices = [...new Set([first, ...(second ? [second] : [])].map((mode) => remark(mode.notices)))];
+  return joined(first, [...notices, holding("clear", first.script), ...(second ? [holding("wild", second.script)] : []), holding("art", art), `<script>(${start})(window, document);</script>`]);
 }
