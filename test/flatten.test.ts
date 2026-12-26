@@ -75,7 +75,7 @@ test("the whole picture comes back as it was, and starting one corner along turn
 test("the piece is as wide as the longer of its top and bottom, and as tall as the longer of its sides", () => {
   expect(flatSize(WHOLE, 4032, 3024)).toEqual([4032, 3024]);
   expect(flatSize(turned(WHOLE), 4032, 3024)).toEqual([3024, 4032]);
-  // Top 300, bottom 500; left 400, right by Pythagoras 447.
+  // Top 300, bottom 500; left 400, right by Pythagoras 447 and a bit.
   expect(flatSize([[0, 0], [0.3, 0], [0.5, 0.4], [0, 0.4]], 1000, 1000)).toEqual([500, 447]);
 });
 

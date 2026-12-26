@@ -154,7 +154,7 @@ work is in it:
 ```
 
 Those are the work's top left, top right, bottom right and bottom left, each as a fraction of the
-picture's width and height the right way up, and the piece is that part alone, made flat and square.
+picture's width and height the right way up, and the piece is that part alone, straightened.
 Starting one corner along turns the piece a quarter. The picture itself is never changed, so a bad
 crop is put right here, with no need of the artist. Corners that cross or fold in, name no picture in
 the packet, or leave less than 64 pixels on a side are refused, naming the picture.

@@ -174,7 +174,7 @@ export function Form() {
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   /** The last small copy of each picture, by its id, to show until the one of how it looks now is made. */
   const last = useRef<Record<string, string>>({});
-  for (const picture of draft.pictures) last.current[picture.id] = thumbs[lookOf(picture)] ?? last.current[picture.id];
+  for (const picture of draft.pictures) last.current[picture.id] = thumbs[lookOf(picture)] || last.current[picture.id] || thumbs[lookOf(picture)];
   const [turned, setTurned] = useState("");
   const [tried, setTried] = useState(false);
   const [linkLeft, setLinkLeft] = useState(false);
@@ -229,18 +229,18 @@ export function Form() {
     return () => window.clearTimeout(timer);
   }, [draft, keeping]);
 
-  // Small copies are made one at a time, since a phone's photo is large once it is opened.
-  const next = draft.pictures.find((picture) => thumbs[lookOf(picture)] === undefined);
+  // Small copies are made one at a time, since a phone's photo is large once it is opened, and none while one is open to be cropped.
+  const next = cropping === null ? draft.pictures.find((picture) => thumbs[lookOf(picture)] === undefined) : undefined;
   const nextLook = next && lookOf(next);
   useEffect(() => {
     if (!next || !nextLook) return;
     let gone = false;
     // One that never opens must not hold up those after it.
-    deadline(small(next.file, 360, next.corners), 60_000, "the picture did not open")
-      .done.catch(() => null)
-      .then((copy) => !gone && setThumbs((now) => ({ ...now, [nextLook]: copy ? URL.createObjectURL(copy) : "" })));
+    const opening = deadline(small(next.file, 360, next.corners), 60_000, "the picture did not open");
+    opening.done.catch(() => null).then((copy) => !gone && setThumbs((now) => ({ ...now, [nextLook]: copy ? URL.createObjectURL(copy) : "" })));
     return () => {
       gone = true;
+      opening.cancel();
     };
   }, [nextLook]);
 

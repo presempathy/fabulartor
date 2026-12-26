@@ -52,7 +52,8 @@ export function flat(from, to, corners) {
   const picture = [`${from}[0]`, "-auto-orient"];
   const [width, height] = magick(...picture, "-format", "%w %h", "info:").split(" ").map(Number);
   const whole = flatSize(corners, width, height);
-  if (Math.min(...whole) < LEAST) throw new Error(`the piece would be ${whole.join(" by ")} pixels, and one has to be at least ${LEAST} on a side`);
+  // Put this way round so that a size that was not a number is refused too.
+  if (!(Math.min(...whole) >= LEAST)) throw new Error(`the piece would be ${whole.join(" by ")} pixels, and one has to be at least ${LEAST} on a side`);
   const size = whole.map((side) => Math.max(1, Math.round(side * Math.min(1, MOST / Math.max(...whole)))));
   const pairs = corners.map(([x, y], at) => `${x * width},${y * height} ${WHOLE[at][0] * size[0]},${WHOLE[at][1] * size[1]}`);
   magick(...picture, "-virtual-pixel", "edge", "-set", "option:distort:viewport", `${size.join("x")}+0+0`, "-distort", "Perspective", pairs.join("  "), "+repage", `png:${to}`);

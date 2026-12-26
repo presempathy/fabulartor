@@ -45,12 +45,12 @@ export function Crop({ picture, number, onCorners, onNext, onClose }: Props) {
     const opening = deadline(opened(picture.file, 1600), 60_000, "the picture did not open");
     let gone = false;
     opening.done
-      .catch(() => null)
       .then((open) => {
-        if (gone) return;
         const pixels = open?.canvas.getContext("2d")?.getImageData(0, 0, open.canvas.width, open.canvas.height);
-        setPhoto(open && pixels ? { ...open, pixels } : "none");
-      });
+        return open && pixels ? { ...open, pixels } : "none";
+      })
+      .catch(() => "none" as const)
+      .then((made) => !gone && setPhoto(made));
     return () => {
       gone = true;
       opening.cancel();
@@ -139,7 +139,7 @@ export function Crop({ picture, number, onCorners, onNext, onClose }: Props) {
         Drag each corner onto the same corner of the work. <span className="keys">With a keyboard, use the arrow keys, and Shift to go faster.</span>
       </p>
       {!photo && <p role="status">Opening the picture…</p>}
-      {photo === "none" && <p role="status">This picture could not be opened here. It will still be used, whole.</p>}
+      {photo === "none" && <p role="status">This picture could not be opened here. It will still be used, {picture.corners ? "cropped as it was" : "whole"}.</p>}
       {small && <p role="status">This picture is too small to crop.</p>}
       {ready && !small && (
         <div className="bench">

@@ -306,15 +306,15 @@ button.corner::after {
 .spot::after {
   inset: 35% calc(50% - 1px);
 }
-figure {
+.crop figure {
   margin: 0;
   text-align: center;
 }
-figure canvas {
+.crop figure canvas {
   max-width: 100%;
   max-height: 40dvh;
 }
-figcaption {
+.crop figcaption {
   color: var(--quiet);
   font-size: 0.88rem;
 }
@@ -333,7 +333,7 @@ figcaption {
   .stage > canvas {
     max-height: 46dvh;
   }
-  figure canvas {
+  .crop figure canvas {
     max-height: 22dvh;
   }
   .spot {

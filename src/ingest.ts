@@ -280,7 +280,7 @@ async function bitmap(src: Picture): Promise<ImageBitmap | null> {
 function cut(src: Drawable, corners: Corners, max: number): HTMLCanvasElement {
   const whole = flatSize(corners, src.width, src.height);
   const k = Math.min(1, max / Math.max(...whole));
-  // Only the part they are in is drawn, and no larger than what comes of it: a photo can be many times that.
+  // Only the part they are in is drawn, and at most twice what comes of it each way: a photo can be many times that.
   const [left, top] = [0, 1].map((n) => Math.min(...corners.map((at) => at[n])));
   const [wide, tall] = [0, 1].map((n) => Math.max(...corners.map((at) => at[n])) - [left, top][n]);
   const [from, ctx] = canvas(src.width * wide * k, src.height * tall * k);

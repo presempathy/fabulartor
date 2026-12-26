@@ -119,7 +119,8 @@ test.skipIf(!canUnzip)("the packet it saves is one just site takes, with the sam
   expect(readFileSync(join(read.pictures, "ink/002.png"))).toEqual(Buffer.concat([png, Buffer.from("1")]));
   // Only what they filled in is written down.
   expect(JSON.parse(readFileSync(join(read.pictures, "artist.json"), "utf8"))).toEqual({ fabulartor: 1, ...answers, corners: { "ink/002.png": four }, permission: { words: PERMISSION, date: "2026-01-05" } });
-  expect(await packetOf(draft({ name: "Zoë" }), today).files[0].body.text()).not.toContain("corners");
+  const plain = packetOf(draft({ name: "Zoë" }), today).files.find(({ path }) => path === "artist.json")!;
+  expect(Object.keys(JSON.parse(await plain.body.text()))).toEqual(["fabulartor", "name", "permission"]);
 });
 
 test("a corner stays where it was rather than go where nothing could be cut", () => {
@@ -129,9 +130,9 @@ test("a corner stays where it was rather than go where nothing could be cut", ()
   // Off the picture's edge is its edge, and a place is written down no finer than it can be seen.
   expect(at(-0.3, 1 / 3)).toEqual([[0, 0.3333], [1, 0], [1, 1], [0, 1]]);
   // Past the line between its neighbours the shape would fold in; on another corner there is none.
-  expect(at(0.6, 0.6)).toBe(WHOLE);
-  expect(at(1, 0)).toBe(WHOLE);
-  // 64 pixels of the picture is the least on a side: a hundred across here, and fifty down, are not alike.
+  expect(at(0.6, 0.6)).toEqual(WHOLE);
+  expect(at(1, 0)).toEqual(WHOLE);
+  // 64 pixels of the picture is the least on a side, so how far a corner goes is by the picture's size: 0.13 of 500 will do, and of 400 will not.
   const strip = [[0, 0], [1, 0], [1, 0.2], [0, 0.2]] as const;
   expect(cropTo(cropTo(strip, 3, [0, 0.13], size), 2, [1, 0.13], size)).toEqual([[0, 0], [1, 0], [1, 0.13], [0, 0.13]]);
   expect(cropTo([[0, 0], [1, 0], [1, 0.13], [0, 0.2]], 3, [0, 0.12], { width: 1000, height: 400 })).toEqual([[0, 0], [1, 0], [1, 0.13], [0, 0.2]]);
@@ -143,6 +144,7 @@ test("a picture cropped again looks another way, and one put back as it was does
   expect(lookOf({ ...picture, corners })).not.toBe(lookOf(picture));
   expect(lookOf({ ...picture, corners })).toBe(lookOf({ ...picture, ink: true, corners: [...corners] }));
   expect(lookOf({ ...picture, corners })).not.toBe(lookOf({ ...picture, id: "p9", corners }));
+  expect(lookOf({ ...picture, corners })).not.toBe(lookOf({ ...picture, corners: [[0.2, 0], [1, 0], [1, 1], [0, 1]] }));
   expect(lookOf({ ...picture, corners: undefined })).toBe(lookOf(picture));
 });
 
@@ -241,12 +243,15 @@ test("the page says it is looking for a kept draft only while it is, and says wh
     expect(await cleared(0, "forget")).toEqual({ says: {} });
     expect(await cleared(5000)).toEqual({ says: {} });
     answer(kept);
+    // It is heard all the same that the browser keeps drafts, or what they do next would not be kept.
+    expect((await cleared(0)).says).toBe(SAYS.yes);
     expect(await cleared(0)).toEqual({ says: {} });
     // Nor is it said to be looked for when it was cleared before that.
     const early = opening(new Promise(() => {}));
     expect(await early(500, "forget")).toEqual({ says: {} });
     expect(await early(5000)).toEqual({ says: {} });
     await early(0, "cancel");
+    expect(await early(60_000)).toEqual({ says: {} });
 
     // With the page gone, whatever comes is dropped: a draft, or the browser's refusal.
     for (const last of [() => answer(kept), () => refuse(new Error("no"))]) {
