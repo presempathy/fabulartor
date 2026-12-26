@@ -233,8 +233,10 @@ Andrew asked for the plans, not yet for the building.
    `fflate`.
 6. "ok do all those" (2026-12-26, quoted as typed), on being given what could come next, in order:
    the licences of the libraries inside the form and the built sites, more time for a kept draft to
-   load on a slow phone, the form online, and cropping then upload. Read as all of them, in that
-   order; the agent had asked only about the first two.
+   load on a slow phone, the form online, and cropping then upload. The agent had asked only about
+   the first two, and those are what this settles. That it means the others too is the agent's
+   reading, said to Andrew and not confirmed: the form's address, and what
+   `docs/onboarding/4-upload.md` leaves to him, are still his to decide.
 
 Readings by the agent that wrote them, none confirmed yet. What Andrew has to decide is listed in
 `docs/onboarding/README.md`:

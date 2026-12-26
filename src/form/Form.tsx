@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { deadline } from "../deadline";
 import { small } from "../ingest";
 import { pictureKind } from "../packet";
-import { draft as readDraft, keep, patiently, together } from "./keep";
+import { draft as readDraft, keep, type Keeping, patiently, reopen, SAYS, together, whyNot } from "./keep";
 import { asLink, BLANK, type Draft, type Fault, faults, type Field, fromName, kept, needsKey, packetOf, PERMISSION, type Picture, type Place, sample, size, unseen } from "./plan";
 import { canMove, moving } from "./preview";
 import { zipOf } from "./zip";
@@ -167,13 +167,10 @@ export function Form() {
   const [again, setAgain] = useState(false);
   const [saving, setSaving] = useState("");
   const [saved, setSaved] = useState<Saved | null>(null);
-  /** Whether this browser is keeping the draft: not asked yet, yes, no, or no because a later version's is there. */
-  const [keeping, setKeeping] = useState<"asking" | "yes" | "no" | "later">("asking");
-  /** Whether reading the kept draft is taking long enough that an empty page would look like a lost one. */
-  const [slow, setSlow] = useState(false);
+  const [keeping, setKeeping] = useState<Keeping>("asking");
   /** The draft last kept. */
   const [written, setWritten] = useState<Draft | null>(null);
-  /** Whether the page was cleared before the kept draft had been read, which is then not to come back. */
+  /** Whether the page has been cleared: a kept draft that is read after that is not to come back. */
   const cleared = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
   /** How many changes and saves there have been, so a file still being packed knows it is out of date. */
@@ -195,23 +192,15 @@ export function Form() {
   }, []);
   const say = (field: Field) => (text: string) => change((now) => ({ ...now, said: { ...now.said, [field]: text } }));
 
-  /** The reason is the browser's own, and no help to an artist; it is there for whoever looks into it. */
-  const notKept = (error: Error) => {
-    console.warn(`the draft is not kept: ${error.message}`);
-    setKeeping("no");
-  };
-  const write = (now: Draft) => void patiently(keep(now), "the browser's store did not finish").done.then(() => setWritten(now), notKept);
-  useEffect(() => {
-    const reading = patiently(readDraft(), "the browser's store did not answer", () => setSlow(true));
-    reading.done.then(
-      (found) => {
-        if (found && found !== "later" && !cleared.current) setDraft((now) => together(found, now));
-        setKeeping(found === "later" ? "later" : "yes");
+  const write = (now: Draft) =>
+    void patiently(keep(now), "the browser's store did not finish").done.then(
+      () => setWritten(now),
+      (error: Error) => {
+        whyNot(error);
+        setKeeping("no");
       },
-      notKept,
     );
-    return reading.cancel;
-  }, []);
+  useEffect(() => reopen(readDraft(), setKeeping, (found) => !cleared.current && setDraft((now) => together(found, now))), []);
 
   useEffect(() => {
     if (keeping !== "yes") return;
@@ -326,7 +315,7 @@ export function Form() {
     setAgain(false);
     change(() => BLANK);
     setSaving("");
-    if (keeping === "asking") cleared.current = true;
+    cleared.current = true;
     // At once, not after a pause: they may close the page straight after clearing it.
     if (keeping === "yes") write(BLANK);
     window.scrollTo(0, 0);
@@ -345,7 +334,7 @@ export function Form() {
       <header>
         <h1>Your art, alive.</h1>
         <p>Add your pictures and your name, and get back one file to send.</p>
-        <p role="status">{slow && keeping === "asking" && "Looking for what you left here before…"}</p>
+        <p role="status">{SAYS[keeping].top}</p>
       </header>
 
       <section aria-labelledby="yours">
@@ -433,10 +422,7 @@ export function Form() {
       <footer>
         {/* Not said aloud, since it changes at every pause in typing. */}
         <p>{keeping === "yes" && (written === draft ? "Kept on this device for now, so you can close this page and come back to it." : "Keeping your work on this device…")}</p>
-        <p role="status">
-          {keeping === "no" && "This browser is not keeping your work: finish before you close the page."}
-          {keeping === "later" && "A newer version of this page left work on this device. It is still there, untouched, and what you do now is not kept."}
-        </p>
+        <p role="status">{SAYS[keeping].foot}</p>
         {draft !== BLANK && (
           <p className="row">
             {again ? (

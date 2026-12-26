@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packet } from "../scripts/packet.mjs";
 import { settings } from "../scripts/site-plan.mjs";
-import { draftOf, noteOf, patiently, together } from "../src/form/keep";
+import { draftOf, noteOf, patiently, reopen, SAYS, together } from "../src/form/keep";
 import { asLink, BLANK, type Draft, faults, fromName, needsKey, packetOf, PERMISSION, sample, unseen } from "../src/form/plan";
 import { pageWith, withArt } from "../src/form/preview";
 import { zipOf } from "../src/form/zip";
@@ -174,6 +174,51 @@ test("the browser has a minute to give the draft back, and after a second the pa
     left.cancel();
     expect(await after(120_000)).toEqual([]);
   } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("the page says it is looking for a kept draft only while it is, and says when none is kept", async () => {
+  jest.useFakeTimers();
+  const warned = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const looking = { top: "Looking for what you left here before…" };
+    /** What the page says, and the draft it has, as time goes by. */
+    const opening = (read: Promise<Draft | "later" | null>) => {
+      const page: { says: (typeof SAYS)["yes"]; draft?: Draft } = { says: SAYS.asking };
+      reopen(read, (keeping) => (page.says = SAYS[keeping]), (draft) => (page.draft = draft));
+      return async (ms: number) => {
+        jest.advanceTimersByTime(ms);
+        for (let turn = 0; turn < 9; turn++) await Promise.resolve();
+        return page;
+      };
+    };
+
+    let answer = (_: Draft | "later" | null) => {};
+    const kept = { ...BLANK, agreed: true };
+    const slow = opening(new Promise((done) => (answer = done)));
+    expect(await slow(999)).toEqual({ says: {} });
+    expect(await slow(1)).toEqual({ says: looking });
+    expect(await slow(50_000)).toEqual({ says: looking });
+    answer(kept);
+    expect(await slow(0)).toEqual({ says: {}, draft: kept });
+    expect(await slow(60_000)).toEqual({ says: {}, draft: kept });
+
+    // One that comes at once is never looked for, and nor is there anything to say of having none.
+    const quick = opening(Promise.resolve(kept));
+    for (const ms of [0, 5000]) expect(await quick(ms)).toEqual({ says: {}, draft: kept });
+    expect(await opening(Promise.resolve(null))(0)).toEqual({ says: {} });
+    // A later version's is let be, and said.
+    const newer = "A newer version of this page left work on this device. It is still there, untouched, and what you do now is not kept.";
+    expect(await opening(Promise.resolve("later"))(0)).toEqual({ says: { foot: newer } });
+    expect(warned).not.toHaveBeenCalled();
+
+    const never = opening(new Promise(() => {}));
+    expect(await never(59_999)).toEqual({ says: looking });
+    expect(await never(1)).toEqual({ says: { foot: "This browser is not keeping your work: finish before you close the page." } });
+    expect(warned.mock.calls).toEqual([["the draft is not kept: the browser's store did not answer"]]);
+  } finally {
+    warned.mockRestore();
     jest.useRealTimers();
   }
 });

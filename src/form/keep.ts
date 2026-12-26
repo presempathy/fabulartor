@@ -56,6 +56,36 @@ export function patiently<T>(work: Promise<T>, message: string, onSlow = () => {
   };
 }
 
+/** How it stands with keeping the draft: not known yet, not known after a second, kept from now on, not kept, or not kept because a later version's is there. */
+export type Keeping = "asking" | "slow" | "yes" | "no" | "later";
+/** What the page says of that, at its top or at its foot. */
+export const SAYS: Record<Keeping, { top?: string; foot?: string }> = {
+  asking: {},
+  slow: { top: "Looking for what you left here before…" },
+  yes: {},
+  no: { foot: "This browser is not keeping your work: finish before you close the page." },
+  later: { foot: "A newer version of this page left work on this device. It is still there, untouched, and what you do now is not kept." },
+};
+
+/** Says, for whoever looks into it, why the draft is not kept: the reason is the browser's own, and no help to an artist. */
+export const whyNot = (error: Error) => console.warn(`the draft is not kept: ${error.message}`);
+
+/** Waits for `read`, the draft that was kept, telling how it stands as that changes and giving `onFound` the draft if there is one. Returns what stops the waiting. */
+export function reopen(read: Promise<Draft | "later" | null>, tell: (keeping: Keeping) => void, onFound: (draft: Draft) => void): () => void {
+  const { done, cancel } = patiently(read, "the browser's store did not answer", () => tell("slow"));
+  done.then(
+    (found) => {
+      if (found && found !== "later") onFound(found);
+      tell(found === "later" ? "later" : "yes");
+    },
+    (error: Error) => {
+      whyNot(error);
+      tell("no");
+    },
+  );
+  return cancel;
+}
+
 const NOTE = "note";
 const FILES = "files";
 
