@@ -238,9 +238,15 @@ test("the page says it is looking for a kept draft only while it is, and says wh
     // Cleared while it was looked for: what is found does not come back, and what is done next is kept.
     const cleared = opening(new Promise((done) => (answer = done)));
     expect(await cleared(1000)).toEqual({ says: looking });
-    expect(await cleared(1000, "forget")).toEqual({ says: looking });
+    expect(await cleared(0, "forget")).toEqual({ says: {} });
+    expect(await cleared(5000)).toEqual({ says: {} });
     answer(kept);
     expect(await cleared(0)).toEqual({ says: {} });
+    // Nor is it said to be looked for when it was cleared before that.
+    const early = opening(new Promise(() => {}));
+    expect(await early(500, "forget")).toEqual({ says: {} });
+    expect(await early(5000)).toEqual({ says: {} });
+    await early(0, "cancel");
 
     // With the page gone, whatever comes is dropped: a draft, or the browser's refusal.
     for (const last of [() => answer(kept), () => refuse(new Error("no"))]) {
@@ -257,12 +263,19 @@ test("the page says it is looking for a kept draft only while it is, and says wh
     expect(await opening(Promise.resolve(null))(0)).toEqual({ says: {} });
     // A later version's is let be, and said.
     const newer = "A newer version of this page left work on this device. It is still there, untouched, and what you do now is not kept.";
-    expect(await opening(Promise.resolve("later"))(0)).toEqual({ says: { foot: newer } });
+    const later = opening(new Promise((done) => (answer = done)));
+    await later(1000);
+    answer("later");
+    expect(await later(0)).toEqual({ says: { foot: newer } });
+    // Clearing the page after that changes nothing of it.
+    expect(await later(0, "forget")).toEqual({ says: { foot: newer } });
     expect(warned).not.toHaveBeenCalled();
 
     const never = opening(new Promise(() => {}));
     expect(await never(59_999)).toEqual({ says: looking });
-    expect(await never(1)).toEqual({ says: { foot: "This browser is not keeping your work: finish before you close the page." } });
+    const none = { says: { foot: "This browser is not keeping your work: finish before you close the page." } };
+    expect(await never(1)).toEqual(none);
+    expect(await never(0, "forget")).toEqual(none);
     expect(warned.mock.calls).toEqual([["the draft is not kept: the browser's store did not answer"]]);
   } finally {
     warned.mockRestore();

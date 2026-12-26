@@ -408,5 +408,5 @@ licensed; see [TRADEMARKS.md](TRADEMARKS.md).
 
 The libraries a page is built with ask for their licences to go with it. Every build writes them to
 `licenses.txt` beside the page, to be put online with it, and a page that is one file (`just form`, and
-`just site`'s `KEY.html`) has them in its source. A library whose package came without its licence stops
-the build until `scripts/notices.mjs` has it.
+`just site`'s `KEY.html`) has them in its source. A library on Vite's list of them with no licence text
+stops the build, until `scripts/notices.mjs` has the text for that version of it.
