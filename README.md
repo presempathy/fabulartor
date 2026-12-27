@@ -369,9 +369,8 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 - The site's art in Telpher's lake (through hesellsheshells), uploads by signed-in people
   decided by pawthentik, and hosting on Telpher's server: planned in `docs/brief.md` (ask 2),
   not built.
-- The form an artist fills in has been used on a Mac only, in Chrome, Firefox and WebKit (Safari's
-  engine, on its own, in a window the size of an iPhone's): not in Safari itself, on a phone, or
-  with a screen reader. Upload from it is planned in `docs/onboarding/`, not built. The copy online
+- The form an artist fills in has been used in Chrome, Firefox and WebKit on a Mac, and in Safari on
+  an iPhone as Xcode simulates one: not on a real phone, or with a screen reader. Upload from it is planned in `docs/onboarding/`, not built. The copy online
   is put there by hand, so a change here is not in it until that is done again.
 - The shape of a cropped piece comes from the lengths of its edges in the photo, so one taken from far
   to one side comes out a little too narrow.

@@ -354,7 +354,7 @@ export function Form() {
   function share({ name, file }: Saved) {
     navigator.share({ files: [file] }).catch((error: Error) => {
       // They closed it themselves.
-      if (error.name !== "AbortError") setSaving(`▲ ${name} is saved, but could not be sent from here (${error.message}). Send it the way you send any file.`);
+      if (error.name !== "AbortError") setSaving(`▲ ${name} could not be sent from here (${error.message}). Save it, and send it the way you send any file.`);
     });
   }
 
@@ -434,7 +434,8 @@ export function Form() {
         <button type="button" className="main" onClick={() => void save()} disabled={packing(saving)}>
           Save my packet
         </button>
-        <p role="status">{saving || (saved && `Saved as ${saved.name} (${size(saved.file.size)}). Send it to the person who sent you here.`)}</p>
+        {/* Never "saved": an iPhone asks before it downloads, and the page is not told when the answer is no. */}
+        <p role="status">{saving || (saved && `Your file is ready: ${saved.name} (${size(saved.file.size)}). ${canShare ? "Send it from here to the person who sent you, or save it and send it yourself." : "If your browser asks to download it, say yes. Then send it to the person who sent you here."}`)}</p>
         {saved && (
           <p className="row">
             {canShare && (
@@ -443,7 +444,7 @@ export function Form() {
               </button>
             )}
             <a href={saved.url} download={saved.name}>
-              Save it again
+              Save it
             </a>
           </p>
         )}
