@@ -25,7 +25,7 @@ left as it was written:
 - **The caps for the preview are guesses** until it is run on a real phone: 24 pictures, a third of
   them drawings.
 
-Not done, of what is below: the look in Safari and on an iPhone, and with a screen reader.
+Not done, of what is below: the look on a real iPhone, and with a screen reader.
 
 ## The page
 
@@ -57,7 +57,11 @@ A draft, for Andrew to edit. The rest of the page's words follow its tone.
 | Leaving out | Leave out anything with people in it who have not said yes. |
 | Location | Photos go in as they are. If your phone notes where a photo was taken, that is in the file you send. It is not in the site. |
 | Permission | This is my own work, and I am happy for a website made from these pictures to show it. |
-| Saved | Saved as some-artist.zip. Send it to the person who sent you here. |
+| The file, where the browser can share one | Your file is ready: some-artist.zip (5 MB). Send it from here to the person who sent you, or save it and send it yourself. |
+| The file, where it cannot | Your file is ready: some-artist.zip (5 MB). If your browser asks to download it, say yes. Then send it to the person who sent you here. |
+
+The page never says the file is saved. Safari on an iPhone asks first, and a page is not told when the
+answer is no.
 
 ### When something is wrong
 
@@ -150,9 +154,9 @@ Then by hand, in Chrome and in Safari, on made-up pictures with a HEIC among the
 out, see it move, close and reopen, save, and build a site from the file. Then the same with the
 keyboard alone, and with a screen reader.
 
-**To find out on a real iPhone,** because nothing here has been run on one: whether its picker hands
-over HEIC or turns it into JPEG, how large a zip it will save, and how many pictures the preview can
-take. Lower the caps to what is found.
+**To find out on a real iPhone,** because nothing here has been run on one: how large a zip its memory
+lets it save, and how many pictures the preview can take. Lower the caps to what is found. That its
+picker turns HEIC into JPEG is known from a simulated one (below).
 
 ## Putting it online
 
@@ -173,8 +177,15 @@ from each packet. The page asked for nothing but itself. **It has still not been
 Tried there again on 2026-12-27 in WebKit, Safari's engine, on the same Mac, in a window the size of
 an iPhone's: 36 HEIC pictures, each 4032 pixels on its longer side, were all shown, 24 of them moved,
 and the packet of 37 MB was saved. The draft was there after the browser was closed and opened. In a
-private window nothing is kept, and the page says so. What a phone's own memory allows, and what its
-picker hands over, this does not say.
+private window nothing is kept, and the page says so.
+
+And the same day in Safari itself, on an iPhone 17 with iOS 26.5 as Xcode simulates one, by touch and
+through the phone's own photo picker. The picker handed over JPEG, not HEIC, still 4032 pixels on the
+longer side. The 36 pictures were on the page in 9 seconds and made a packet of 69 MB, and Safari's
+page held about 450 MB at the most. Five of them, one cropped, made a site. The draft was there after
+Safari was quit. When Safari's question about the download was closed, nothing was saved and the page
+still said "Saved as", which is why it no longer does. What a real phone's memory allows, a simulated
+one does not say.
 
 ## Done when
 
