@@ -170,6 +170,12 @@ one as narrow as a phone's, where Chrome played the finger: four pictures added,
 preview seen, the packet saved, the page opened again with the draft still in it, and a site built
 from each packet. The page asked for nothing but itself. **It has still not been opened on a phone.**
 
+Tried there again on 2026-12-27 in WebKit, Safari's engine, on the same Mac, in a window the size of
+an iPhone's: 36 HEIC pictures, each 4032 pixels on its longer side, were all shown, 24 of them moved,
+and the packet of 37 MB was saved. The draft was there after the browser was closed and opened. In a
+private window nothing is kept, and the page says so. What a phone's own memory allows, and what its
+picker hands over, this does not say.
+
 ## Done when
 
 - `just form` builds; the packet it saves goes through `just site` with nothing else typed.

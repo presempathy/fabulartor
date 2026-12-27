@@ -198,7 +198,10 @@ button:disabled {
   width: min(66rem, 100% - 1rem);
   max-width: none;
   max-height: calc(100dvh - 1rem);
-  padding: clamp(1rem, 3vw, 2rem);
+  --pad: clamp(1rem, 3vw, 2rem);
+  padding: var(--pad) var(--pad) 0;
+  /* So that a corner reached by keyboard is not left under the buttons. */
+  scroll-padding-bottom: 10rem;
   border: 1px solid var(--edge);
   border-radius: 10px;
   background: var(--night);
@@ -210,6 +213,15 @@ button:disabled {
 .crop > .row,
 .crop .main {
   margin-top: 0;
+}
+/* Held at the foot while the rest scrolls under it: a phone shows less than the whole window. */
+.crop > .row {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 calc(-1 * var(--pad));
+  padding: 0.75rem var(--pad) var(--pad);
+  background: var(--night);
 }
 /* A phone has no such keys. */
 @media (hover: none) and (pointer: coarse) {
@@ -235,7 +247,8 @@ button:disabled {
 }
 .stage > canvas {
   max-width: 100%;
-  max-height: 54dvh;
+  /* As tall as leaves all four corners above the buttons, but never too small to work in. */
+  max-height: max(11rem, min(54dvh, 100dvh - 20rem));
 }
 .stage svg {
   position: absolute;
@@ -331,7 +344,7 @@ button.corner::after {
     gap: 2rem;
   }
   .stage > canvas {
-    max-height: 46dvh;
+    max-height: max(11rem, min(46dvh, 100dvh - 21.5rem));
   }
   .crop figure canvas {
     max-height: 22dvh;
