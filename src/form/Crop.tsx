@@ -16,7 +16,7 @@ const same = (one: Corners, other: Corners) => one.join() === other.join();
 type Props = {
   picture: Picture;
   number: number;
-  /** Given the corners each time a handle is let go; none when they are the picture's own. */
+  /** Given the corners each time a move is over, by hand or by key, and at Turn and Whole picture; none when they are the picture's own. */
   onCorners: (corners: Corners | undefined) => void;
   /** Goes to the next picture that can be cropped; not there when this is the last. */
   onNext?: () => void;

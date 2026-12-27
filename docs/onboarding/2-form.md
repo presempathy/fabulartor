@@ -6,7 +6,7 @@ Branch `feat/artist-form`. Tier: medium. Needs [step 1](1-packet.md), whose rule
 **When it is done:** an artist opens a page, adds pictures, sees them move, types a name, and saves
 a packet that `just site` takes as it is.
 
-**Built 2026-12-24,** but for [putting it online](#putting-it-online). The README's "The form an
+**Built 2026-12-24,** and [put online](#putting-it-online) on 2026-12-26. The README's "The form an
 artist fills in" says what it does now. What came out differently from the plan below, which is
 left as it was written:
 
@@ -163,6 +163,12 @@ server on loopback, routed with Telpher's `just domain-add`. It takes no uploads
 sign in to. It asks nothing of the server about frames: the form writes the preview's page itself.
 
 The address is Andrew's to name, and putting it up is an outward step that waits for his yes.
+
+**Done 2026-12-26,** at <https://fabulartor.telpher.stream>, open to anybody, with Andrew's yes
+(`docs/brief.md`, Ask 6). Tried there in Chrome on a Mac, in a window as wide as a desktop's and in
+one as narrow as a phone's, where Chrome played the finger: four pictures added, one cropped, the
+preview seen, the packet saved, the page opened again with the draft still in it, and a site built
+from each packet. The page asked for nothing but itself. **It has still not been opened on a phone.**
 
 ## Done when
 
