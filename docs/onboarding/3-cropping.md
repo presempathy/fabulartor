@@ -24,6 +24,10 @@ differently from the plan below, which is left as it was written:
 Not done, of what is below: a real photo, on a real phone. It was tried on a made-up photo, in Chrome
 by mouse, by a finger as Chrome plays one, and by the keyboard alone, and in Firefox.
 
+On a screen as low as an iPhone's in Safari, the window's buttons were below what shows, with nothing
+to say so. Since 2026-12-27 they stay at its foot, and the picture is as tall as leaves its four
+corners above them. On a phone held sideways the lower two still have to be scrolled to.
+
 ## Why
 
 Of the 34 phone photos used on the single-artist site already live, 22 had to be cropped, by hand.
