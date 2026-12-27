@@ -22,7 +22,7 @@ starting.
 |---|---|---|
 | pawthentik's `web` system, which says who may use an application | pawthentik | designed, not built |
 | The two broker principals, and the lake repository | hesellsheshells, and Andrew's admin key | planned in Ask 2, not made |
-| The form online, and one artist having used it alone | [step 2b](2-form.md#putting-it-online) | not begun |
+| The form online, and one artist having used it alone | [step 2b](2-form.md#putting-it-online) | online since 2026-12-26; no artist has used it yet |
 | The decisions at the end of this plan | Andrew | open |
 
 If artists are few, stopping after step 3 is a real choice: a shared drive does what this step does.

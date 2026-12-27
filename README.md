@@ -155,9 +155,9 @@ work is in it:
 
 Those are the work's top left, top right, bottom right and bottom left, each as a fraction of the
 picture's width and height the right way up, and the piece is that part alone, straightened.
-Starting one corner along turns the piece a quarter. The picture itself is never changed, so a bad
-crop is put right here, with no need of the artist. Corners that cross or fold in, name no picture in
-the packet, or leave less than 64 pixels on a side are refused, naming the picture.
+Listing the last one first turns the piece a quarter clockwise. The picture itself is never changed,
+so a bad crop is put right here, with no need of the artist. Corners that cross or fold in, name no
+picture in the packet, or leave less than 64 pixels on a side are refused, naming the picture.
 
 A packet comes from somebody else, so it is looked through before any of it is used. It is refused,
 naming the file, when it holds a link, a file with a picture's name that is no picture, two files
@@ -167,6 +167,8 @@ A folder with no `artist.json` is your own, and is used as it is. Keep the packe
 record of the artist's permission.
 
 ### The form an artist fills in
+
+It is at <https://fabulartor.telpher.stream>, open to anybody. To make the page yourself:
 
 ```bash
 just form
@@ -367,9 +369,9 @@ shown, is kept in the browser's storage, and is never sent anywhere.
 - The site's art in Telpher's lake (through hesellsheshells), uploads by signed-in people
   decided by pawthentik, and hosting on Telpher's server: planned in `docs/brief.md` (ask 2),
   not built.
-- The form an artist fills in is not online, and has been used in Chrome and Firefox on a Mac only:
-  not in Safari, on a phone, or with a screen reader. Upload from it is planned in
-  `docs/onboarding/`, not built.
+- The form an artist fills in has been used in Chrome and Firefox on a Mac only: not in Safari, on a
+  phone, or with a screen reader. Upload from it is planned in `docs/onboarding/`, not built. The
+  copy online is put there by hand, so a change here is not in it until that is done again.
 - The shape of a cropped piece comes from the lengths of its edges in the photo, so one taken from far
   to one side comes out a little too narrow.
 - A clear site finds a piece's striking spots in its tile, the middle of the piece cut square:
